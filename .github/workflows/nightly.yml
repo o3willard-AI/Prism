@@ -1,0 +1,78 @@
+name: Nightly (F31 teeth + vault snapshot)
+
+# teeth-f31.py is the mutation harness: it proves the F31 suites actually bite
+# (a suite that passes proves nothing on its own). It is adversarial and slow —
+# it rewrites prism/interrogate.py in place for each mutation — so it stays OUT
+# of the per-PR gate (workflows/ci.yml) and runs nightly here instead. If a
+# mutation ever SURVIVES (goes uncaught), teeth-f31 exits 1 and this run goes
+# red, notifying that a check has become decoration.
+on:
+  schedule:
+    # 03:30 UTC daily, off-peak for the shared runners.
+    - cron: '30 3 * * *'
+  workflow_dispatch:
+
+env:
+  SSL_CERT_FILE: ${{ github.workspace }}/scripts/lib/fake-cert.pem
+  PRISM_TEST_KEY: sk-test-FAKE-not-a-real-key
+  PRISM_FRONT_PORT: '8080'
+
+jobs:
+  teeth-f31:
+    name: F31 teeth + vault snapshot
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Fetch Caddy
+        run: bash scripts/fetch-caddy.sh
+
+      # Fresh vault: delete today's dated files (tracked seed is preserved —
+      # it is never date-prefixed) so the run starts from a clean brain.
+      - name: Clean vault
+        run: find prism/vault -name "$(date +%Y-%m-%d)-*" -type f -delete 2>/dev/null || true
+
+      # Start the stack (CI-00 quirks: start.sh's readiness check polls /status
+      # which 404s, so its exit code is spurious — the backend comes up
+      # regardless; the readiness probe below is the real gate).
+      - name: Start the stack
+        run: |
+          SSL_CERT_FILE="$PWD/scripts/lib/fake-cert.pem" \
+            PRISM_TEST_KEY="sk-test-FAKE-not-a-real-key" \
+            bash scripts/start.sh || true
+
+      - name: Wait for the backend
+        run: |
+          for i in $(seq 1 30); do
+            if curl -sf http://127.0.0.1:8082/workflows >/dev/null 2>&1; then
+              echo "backend is up"
+              exit 0
+            fi
+            sleep 1
+          done
+          echo "::error::backend did not become ready on :8082"
+          exit 2
+
+      # The mutation harness. Self-contained: it sets PRISM_TEST_KEY +
+      # SSL_CERT_FILE for its own suites, writes a stub agent config into the
+      # vault, and mutates/restores prism/interrogate.py per mutation. Exits 1
+      # if any mutation survives uncaught (a check has gone decorative).
+      - name: Run F31 teeth (mutation harness)
+        run: python3 scripts/teeth-f31.py
+
+      # vault-snapshot: the hermetic snapshot suite (js) — runs through the
+      # same ci-run.sh contract so a setup-fault (exit 2) reads as a setup
+      # fault, not a product red.
+      - name: Run vault-snapshot
+        run: |
+          SSL_CERT_FILE="$PWD/scripts/lib/fake-cert.pem" \
+            PRISM_TEST_KEY="sk-test-FAKE-not-a-real-key" \
+            bash scripts/ci-run.sh vault-snapshot
+
+      - name: Stop the stack
+        if: always()
+        run: bash scripts/stop.sh || true
