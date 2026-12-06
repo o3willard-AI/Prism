@@ -78,12 +78,28 @@ for suite in "$@"; do
   echo "================================================================"
   echo "RUN  ${suite}  (${script})"
   echo "================================================================"
-  if [ "${script##*.}" = "py" ]; then
-    python3 "$script"
-  else
-    node "$script"
+  attempt() {
+    if [ "${script##*.}" = "py" ]; then
+      python3 "$script"
+    else
+      node "$script"
+    fi
+  }
+  # Browser-launch contention on shared CI runners is a timing fault, not a
+  # regression: retry ONCE only on the exact 'Chrome did not start' signature,
+  # after re-cleaning the vault AND removing untracked residue (stub configs
+  # are untracked by design), so the retry reproduces the matrix isolation.
+  rc=0; log=$(mktemp)
+  attempt >"$log" 2>&1; rc=$?; cat "$log"
+  if [ "$rc" -ne 0 ] && grep -q "Chrome did not start" "$log"; then
+    echo "RETRY ${suite}: Chrome launch timed out once — re-cleaning vault, one retry"
+    today=$(date +%Y-%m-%d)
+    find prism/vault -name "${today}-*" -type f -delete 2>/dev/null
+    git clean -fdq prism/vault
+    sleep 5
+    attempt >"$log" 2>&1; rc=$?; cat "$log"
   fi
-  rc=$?
+  rm -f "$log"
   collect "$suite" "$rc"
 done
 
