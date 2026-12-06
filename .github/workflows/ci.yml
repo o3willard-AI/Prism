@@ -93,6 +93,10 @@ jobs:
             fi
             sleep 1
           done
+          if ! curl -sf http://127.0.0.1:8082/workflows >/dev/null 2>&1; then
+            echo "::error::backend did not become ready on :8082"
+            exit 2
+          fi
 
       - name: Run ${{ matrix.suite }}
         run: |
