@@ -185,7 +185,7 @@ async function launch(opts = {}) {
 
   let version;
   try {
-    version = await waitFor(() => httpJson(`http://127.0.0.1:${port}/json/version`), 20000, 'chrome devtools');
+    version = await waitFor(() => httpJson(`http://127.0.0.1:${port}/json/version`), 60000, 'chrome devtools');
   } catch (e) {
     proc.kill('SIGKILL');
     throw new Error('Chrome did not start: ' + e.message + '\n' + stderr.slice(-400));

@@ -15,7 +15,7 @@
 //      issued more than one) and it assumed the first paste is a PRD when the
 //      first step is intent-synth. Both are the classic "assert on whatever is
 //      on screen" mistake.
-const { launch } = require('./lib/cdp.js');
+const { launch, findChrome } = require('./lib/cdp.js');
 const fs = require('node:fs');
 const path = require('node:path');
 const sleep = ms => new Promise(r => setTimeout(r, ms));
@@ -124,6 +124,18 @@ const GOOD_PRD = [
 ].join('\n');
 
 (async () => {
+  // This is a browser suite: no Chrome means "could not run" (exit 3), not a
+  // red. Guard before touching the stub agent so a missing browser never reads
+  // as a setup fault.
+  try {
+    console.log('chrome: ' + findChrome());
+  } catch (e) {
+    console.error('\nCHROME UNAVAILABLE: ' + e.message);
+    console.error('This suite needs a browser. Install one with:');
+    console.error('  npx playwright install chromium      # or set PRISM_CHROME');
+    process.exit(3);
+  }
+
   // The stub lifecycle lives in scripts/lib/stub-agent.js: free the port BY
   // NUMBER, start it, wait for a real TLS reply, and tear it down by port.
   //

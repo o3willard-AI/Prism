@@ -22,7 +22,7 @@ import http from 'node:http';
 import https from 'node:https';
 import { fileURLToPath } from 'node:url';
 import { execFileSync, spawn } from 'node:child_process';
-import { launch } from './lib/cdp.js';
+import { launch, findChrome } from './lib/cdp.js';
 
 // One definition of the environment, shared by every suite.
 import env from './lib/env.js';
@@ -67,6 +67,18 @@ function post(path_, obj) {
 
 (async () => {
   section('Setup');
+  // This is a browser suite: no Chrome means "could not run" (exit 3), not a
+  // red. Guard before touching the stub agent so a missing browser never reads
+  // as a setup fault.
+  try {
+    console.log('chrome: ' + findChrome());
+  } catch (e) {
+    console.error('\nCHROME UNAVAILABLE: ' + e.message);
+    console.error('This suite needs a browser. Install one with:');
+    console.error('  npx playwright install chromium      # or set PRISM_CHROME');
+    process.exit(3);
+  }
+
   // The stub agent: at_threshold for most artifacts, below_threshold for one
   // containing TBD. That is the only way to exercise both branches
   // deterministically.

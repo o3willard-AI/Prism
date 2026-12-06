@@ -17,7 +17,7 @@
 // One definition of the environment, shared by every suite.
 const env = require('./lib/env.js');
 const { ROOT, FRONT, STUB_ENDPOINT } = env;
-const { launch } = require('./lib/cdp.js');
+const { launch, findChrome } = require('./lib/cdp.js');
 const { startStub, freePort } = require('./lib/stub-agent.js');
 const { snapshotVault, cleanNewVaultFiles } = require('./lib/vault-snapshot.js');
 const fs = require('node:fs');
@@ -34,6 +34,18 @@ const check = (n, c, d) => {
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 
 (async () => {
+  // This is a browser suite: no Chrome means "could not run" (exit 3), not a
+  // red. Guard before touching the stub agent so a missing browser never reads
+  // as a setup fault.
+  try {
+    console.log('chrome: ' + findChrome());
+  } catch (e) {
+    console.error('\nCHROME UNAVAILABLE: ' + e.message);
+    console.error('This suite needs a browser. Install one with:');
+    console.error('  npx playwright install chromium      # or set PRISM_CHROME');
+    process.exit(3);
+  }
+
   // Start the stub first: the config written below must name the endpoint
   // the live process is actually serving.
   let stub;

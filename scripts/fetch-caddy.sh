@@ -20,11 +20,15 @@ case "$(uname -m)" in
   *) echo "Unsupported arch: $(uname -m)" >&2; exit 1 ;;
 esac
 
-echo "Fetching latest Caddy release tag..."
-TAG=$(curl -s https://api.github.com/repos/caddyserver/caddy/releases/latest | grep '"tag_name"' | head -1 | sed 's/.*"tag_name": "\(.*\)".*/\1/')
-[ -n "$TAG" ] || { echo "Could not determine latest tag" >&2; exit 1; }
-echo "Downloading Caddy $TAG ($OS/$ARCH)..."
-curl -sL -o caddy.tar.gz "https://github.com/caddyserver/caddy/releases/download/${TAG}/caddy_${TAG#v}_${OS}_${ARCH}.tar.gz"
+# Pin the version. "Latest" via the GitHub releases API is the wrong default for
+# CI: unauthenticated API calls are rate-limited per egress IP (60/hr), and CI
+# runners share those IPs, so "latest" intermittently resolves to nothing and
+# the whole gate fails for a reason unrelated to the PR. A pinned tag is
+# deterministic, reproducible, and needs no API call. Bump CADDY_VERSION to
+# upgrade (the local binary, if present and runnable, is still honoured first).
+CADDY_VERSION="${CADDY_VERSION:-v2.11.9}"
+echo "Downloading Caddy $CADDY_VERSION ($OS/$ARCH)..."
+curl -sL -o caddy.tar.gz "https://github.com/caddyserver/caddy/releases/download/${CADDY_VERSION}/caddy_${CADDY_VERSION#v}_${OS}_${ARCH}.tar.gz"
 tar -xzf caddy.tar.gz caddy
 rm caddy.tar.gz
 chmod +x caddy

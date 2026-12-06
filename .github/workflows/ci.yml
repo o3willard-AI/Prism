@@ -1,0 +1,105 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+env:
+  SSL_CERT_FILE: ${{ github.workspace }}/scripts/lib/fake-cert.pem
+  PRISM_TEST_KEY: sk-test-FAKE-not-a-real-key
+  PRISM_FRONT_PORT: '8080'
+
+jobs:
+  suites:
+    name: Suites (serial — they share the vault)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Fetch Caddy
+        run: bash scripts/fetch-caddy.sh
+
+      - name: Start the stack
+        run: |
+          SSL_CERT_FILE="$PWD/scripts/lib/fake-cert.pem" \
+            PRISM_TEST_KEY="sk-test-FAKE-not-a-real-key" \
+            bash scripts/start.sh || true
+
+      - name: Wait for the backend
+        run: |
+          for i in $(seq 1 30); do
+            if curl -sf http://127.0.0.1:8082/workflows >/dev/null 2>&1; then
+              echo "backend is up"
+              exit 0
+            fi
+            sleep 1
+          done
+          echo "::error::backend did not become ready on :8082"
+          exit 2
+
+      # One serial runner. ci-run.sh cleans the vault (today's dated files)
+      # before each suite so every suite starts clean — this is what keeps the
+      # residue-checking suites (f23/f24) honest and stops a suite tripping over
+      # a predecessor's artifacts. Browser suites that can't find Chrome exit 3
+      # and are reported as skips, not reds.
+      - name: Run suites
+        run: |
+          bash scripts/ci-run.sh \
+            f3 f5 f9 f10 f12 f13 f15 f16 f17 f18 f19 f20 f20-loop f21 f22 f23 f24 f27 f31-unit f29 f29b lcm vault-snapshot
+
+  serial-clarity-loop:
+    # F25/F26 and the stub-dependent suites (f28/f28-live/f28-ui/f31/f31-ui)
+    # assert on the set of agentic configs the backend sees. A predecessor
+    # suite can leave a stub config (walkstub, f25-loopstub, f28-ui) behind,
+    # which claims every lens and breaks the "no judge / unclaimed" assertions.
+    # The only reliable isolation is a fresh backend against a clean, tracked-only
+    # vault: stop the stack, delete today's dated files, restart. A fresh
+    # `actions/checkout` never contains untracked stub files, so this reproduces
+    # the CI condition exactly.
+    name: F25 / F26 / stub suites (clean vault each)
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        suite: [f25, f26, f28, f28-live, f28-ui, f31, f31-ui]
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Fetch Caddy
+        run: bash scripts/fetch-caddy.sh
+
+      # Fresh checkout already means no untracked stub configs and a clean
+      # vault. stop.sh is tolerant if the stack is not up (first matrix leg).
+      - name: Clean vault + restart the stack
+        run: |
+          bash scripts/stop.sh || true
+          find prism/vault -name "$(date +%Y-%m-%d)-*" -type f -delete 2>/dev/null
+          SSL_CERT_FILE="$PWD/scripts/lib/fake-cert.pem" \
+            PRISM_TEST_KEY="sk-test-FAKE-not-a-real-key" \
+            bash scripts/start.sh || true
+          for i in $(seq 1 30); do
+            if curl -sf http://127.0.0.1:8082/workflows >/dev/null 2>&1; then
+              echo "backend is up"
+              break
+            fi
+            sleep 1
+          done
+
+      - name: Run ${{ matrix.suite }}
+        run: |
+          SSL_CERT_FILE="$PWD/scripts/lib/fake-cert.pem" \
+            PRISM_TEST_KEY="sk-test-FAKE-not-a-real-key" \
+            bash scripts/ci-run.sh "${{ matrix.suite }}"
+
+      - name: Stop the stack
+        if: always()
+        run: bash scripts/stop.sh || true

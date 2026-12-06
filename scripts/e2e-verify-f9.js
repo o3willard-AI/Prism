@@ -21,7 +21,7 @@ const vm = require('vm');
 // suites used to resolve prism/ relative to ROOT, which is
 // correct only when launched from the repo root -- so running one from
 // anywhere else quietly read a file that was not there.
-const { ROOT } = require('./lib/env.js');
+const { ROOT, FRONT } = require('./lib/env.js');
 
 const html = fs.readFileSync(path.join(ROOT, 'prism/index.html'), 'utf8');
 const script = fs.readFileSync(path.join(ROOT, 'prism/app.js'), 'utf8');
@@ -56,10 +56,10 @@ const sandbox = {
     querySelectorAll: () => [],
     body: new El('body'),
   },
-  window: { addEventListener() {}, location: { href: 'http://localhost/prism' } },
+  window: { addEventListener() {}, location: { href: FRONT + '/prism' } },
   navigator: { clipboard: {}, userAgent: 'node-f9' },
   localStorage: { getItem: () => null, setItem(){}, removeItem(){} },
-  fetch: (u, o) => fetch('http://localhost' + u, o),
+  fetch: (u, o) => fetch(FRONT + u, o),
   requestAnimationFrame: f => setTimeout(f, 0),
   FileReader: class { readAsText(){} }, Blob: class {},
 };
@@ -76,7 +76,7 @@ const run = (expr, t = 15000) => vm.runInContext(expr, sandbox, { timeout: t });
 
 const results = [];
 const check = (name, cond) => { results.push([name, !!cond]); if (!cond) console.log('FAIL at:', name); };
-const api = (path, opts) => fetch('http://localhost' + path, opts).then(r => r.json());
+const api = (path, opts) => fetch(FRONT + path, opts).then(r => r.json());
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 
 const TOKEN = 'f9tok' + Date.now().toString(36);
@@ -187,7 +187,7 @@ const PROSE = `so basically the ${TOKEN} export feature keeps failing whenever t
     await run(`deleteThought(${JSON.stringify(privCfg.artifactPath)}, 'requirements')`);
     await sleep(500);
   }
-  if (privIng) await fetch('http://localhost/prism/api/file?path=' + encodeURIComponent(privIng.path), { method: 'DELETE' });
+  if (privIng) await fetch(FRONT + '/prism/api/file?path=' + encodeURIComponent(privIng.path), { method: 'DELETE' });
 
   // ── 5) Desk: non-private submit keeps the old behaviour ──────────────────
   sandbox.__chatCfg = null;
@@ -226,7 +226,7 @@ const PROSE = `so basically the ${TOKEN} export feature keeps failing whenever t
     await run(`deleteThought(${JSON.stringify(pubCfg.artifactPath)}, 'requirements')`);
     await sleep(500);
   }
-  if (pubIng) await fetch('http://localhost/prism/api/file?path=' + encodeURIComponent(pubIng.path), { method: 'DELETE' });
+  if (pubIng) await fetch(FRONT + '/prism/api/file?path=' + encodeURIComponent(pubIng.path), { method: 'DELETE' });
 
   // Immutable source mirrors live outside the API's DELETE-allowed roots;
   // the harness owns its own noise (same pattern as the F10 harness).

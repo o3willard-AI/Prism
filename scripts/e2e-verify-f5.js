@@ -18,7 +18,7 @@ const vm = require('vm');
 // suites used to resolve prism/ relative to ROOT, which is
 // correct only when launched from the repo root -- so running one from
 // anywhere else quietly read a file that was not there.
-const { ROOT } = require('./lib/env.js');
+const { ROOT, FRONT } = require('./lib/env.js');
 
 const html = fs.readFileSync(path.join(ROOT, 'prism/index.html'), 'utf8');
 const script = fs.readFileSync(path.join(ROOT, 'prism/app.js'), 'utf8');
@@ -50,10 +50,10 @@ const sandbox = {
     querySelectorAll: () => [],
     body: new El('body'),
   },
-  window: { addEventListener() {}, location: { href: 'http://localhost/prism' } },
+  window: { addEventListener() {}, location: { href: FRONT + '/prism' } },
   navigator: { clipboard: {}, userAgent: 'node-f5' },
   localStorage: { getItem: () => null, setItem(){}, removeItem(){} },
-  fetch: (u, o) => fetch('http://localhost' + u, o),
+  fetch: (u, o) => fetch(FRONT + u, o),
   requestAnimationFrame: f => setTimeout(f, 0),
   FileReader: class { readAsText(){} }, Blob: class {},
 };
@@ -73,7 +73,7 @@ const run = (expr, t = 10000) => vm.runInContext(expr, sandbox, { timeout: t });
 
 const results = [];
 const check = (name, cond) => { results.push([name, !!cond]); if (!cond) console.log('FAIL at:', name); };
-const api = (path, opts) => fetch('http://localhost' + path, opts).then(r => r.json());
+const api = (path, opts) => fetch(FRONT + path, opts).then(r => r.json());
 const apiPost = (path, body) => api(path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 
@@ -206,7 +206,7 @@ const EMI = `ingestion/unprocessed/2026-08-24-f5test-${TOKEN}.md`;
 
   // ── Cleanup seeded files ─────────────────────────────────────────────────
   for (const p of [REQ, EMI, REQ.replace(/\.md$/, '-pause.md'), TMPL]) {
-    await fetch('http://localhost/prism/api/file?path=' + encodeURIComponent(p), { method: 'DELETE' });
+    await fetch(FRONT + '/prism/api/file?path=' + encodeURIComponent(p), { method: 'DELETE' });
   }
 
   const pass = results.filter(r => r[1]).length;
