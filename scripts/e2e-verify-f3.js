@@ -16,7 +16,7 @@ const vm = require('vm');
 // suites used to resolve prism/ relative to ROOT, which is
 // correct only when launched from the repo root -- so running one from
 // anywhere else quietly read a file that was not there.
-const { ROOT } = require('./lib/env.js');
+const { ROOT, FRONT } = require('./lib/env.js');
 
 const html = fs.readFileSync(path.join(ROOT, 'prism/index.html'), 'utf8');
 const script = fs.readFileSync(path.join(ROOT, 'prism/app.js'), 'utf8');
@@ -40,10 +40,10 @@ const sandbox = {
   encodeURIComponent, decodeURIComponent, Object, Array, String, Number, Boolean,
   Error, TypeError, RangeError, Symbol, Map, Set,
   document: { getElementById: id => byId[id] || (byId[id] = new El(id)), createElement: t => new El(t), addEventListener(){}, body: new El('body') },
-  window: { addEventListener() {}, location: { href: 'http://localhost/prism' } },
+  window: { addEventListener() {}, location: { href: FRONT + '/prism' } },
   navigator: { clipboard: {}, userAgent: 'node-f3' },
   localStorage: { getItem: () => null, setItem(){}, removeItem(){} },
-  fetch: (u, o) => fetch('http://localhost' + u, o),
+  fetch: (u, o) => fetch(FRONT + u, o),
   requestAnimationFrame: f => setTimeout(f, 0),
   FileReader: class { readAsText(){} }, Blob: class {},
 };
@@ -54,7 +54,7 @@ const run = (expr, t = 10000) => vm.runInContext(expr, sandbox, { timeout: t });
 
 const results = [];
 const check = (name, cond) => { results.push([name, !!cond]); if (!cond) console.log('FAIL at:', name); };
-const api = (path, opts) => fetch('http://localhost' + path, opts).then(r => r.json());
+const api = (path, opts) => fetch(FRONT + path, opts).then(r => r.json());
 const apiPost = (path, body) => api(path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 
@@ -138,7 +138,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
 
   // 5) Legacy session (sidecar missing): scrollback can't be replayed, so
   //    the step's prompt must be re-issued from the artifact instead.
-  await fetch('http://localhost/prism/api/file?path=' + encodeURIComponent(sessPath), { method: 'DELETE' });
+  await fetch(FRONT + '/prism/api/file?path=' + encodeURIComponent(sessPath), { method: 'DELETE' });
   chat.messages = [{ role: 'agent', text: 'greeting', attachments: [] }];
   chat.artifactContent = null;
   await run('_wfResumeFromPause()');
@@ -177,10 +177,10 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
   check('session sidecar deleted with lens', !!sessGone.error);
   // cleanup rat artifacts
   await apiPost('/prism/api/file', { path: ratPause, content: 'x' }); // ensure exists for delete
-  await fetch('http://localhost/prism/api/file?path=' + encodeURIComponent(ratPause), { method: 'DELETE' });
-  await fetch('http://localhost/prism/api/file?path=' + encodeURIComponent(ratSess), { method: 'DELETE' });
-  await fetch('http://localhost/prism/api/file?path=' + encodeURIComponent(rat.path), { method: 'DELETE' });
-  await fetch('http://localhost/prism/api/file?path=' + encodeURIComponent(ing.path), { method: 'DELETE' });
+  await fetch(FRONT + '/prism/api/file?path=' + encodeURIComponent(ratPause), { method: 'DELETE' });
+  await fetch(FRONT + '/prism/api/file?path=' + encodeURIComponent(ratSess), { method: 'DELETE' });
+  await fetch(FRONT + '/prism/api/file?path=' + encodeURIComponent(rat.path), { method: 'DELETE' });
+  await fetch(FRONT + '/prism/api/file?path=' + encodeURIComponent(ing.path), { method: 'DELETE' });
 
   const pass = results.filter(r => r[1]).length;
   console.log(results.map(([n, ok]) => (ok ? 'PASS ' : 'FAIL ') + n).join('\n'));

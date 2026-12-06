@@ -28,7 +28,12 @@ API_HOST = os.environ.get('PRISM_API_HOST') or '127.0.0.1'
 API_PORT = int(os.environ.get('PRISM_API_PORT') or os.environ.get('PORT') or 8082)
 API = os.environ.get('PRISM_API') or f'http://{API_HOST}:{API_PORT}'
 
-FRONT_HOST = os.environ.get('PRISM_FRONT_HOST') or '127.0.0.1'
+# The front door is Caddy, which serves the site `http://localhost:<port>`.
+# Caddy only honours requests whose Host header is `localhost`; a request
+# addressed to `127.0.0.1:<port>` is answered with an empty 200 and the
+# upstream is never reached. So the canonical FRONT host is `localhost`,
+# not `127.0.0.1`. (The API is still reached directly on 127.0.0.1:8082.)
+FRONT_HOST = os.environ.get('PRISM_FRONT_HOST') or 'localhost'
 FRONT_PORT = int(os.environ.get('PRISM_FRONT_PORT') or 8090)
 FRONT = os.environ.get('PRISM_URL') or os.environ.get('PRISM_SITE') or \
     f'http://{FRONT_HOST}:{FRONT_PORT}'

@@ -18,7 +18,7 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const { ROOT, FRONT } = require('./lib/env.js');
-const { launch } = require('./lib/cdp.js');
+const { launch, findChrome } = require('./lib/cdp.js');
 const { startStub, freePort } = require('./lib/stub-agent.js');
 
 // The agent config the server will select. Arms its OWN file and removes it in
@@ -50,6 +50,18 @@ function section(s) { console.log(`\n== ${s} ==`); }
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 
 (async () => {
+  // This is a browser suite: no Chrome means "could not run" (exit 3), not a
+  // red. Guard before touching the stub agent so a missing browser never reads
+  // as a setup fault.
+  try {
+    console.log('chrome: ' + findChrome());
+  } catch (e) {
+    console.error('\nCHROME UNAVAILABLE: ' + e.message);
+    console.error('This suite needs a browser. Install one with:');
+    console.error('  npx playwright install chromium      # or set PRISM_CHROME');
+    process.exit(3);
+  }
+
   let stub = null;
   try {
     // The stub asks on round one and is ready on round two, so the whole

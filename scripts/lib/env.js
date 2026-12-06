@@ -56,7 +56,13 @@ const API_HOST = pick('PRISM_API_HOST') || '127.0.0.1';
 const API = pick('PRISM_API', 'PRISM_SITE_API') || `http://${API_HOST}:${API_PORT}`;
 
 const FRONT_PORT = num(pick('PRISM_FRONT_PORT'), 8090);
-const FRONT_HOST = pick('PRISM_FRONT_HOST') || '127.0.0.1';
+// The front door is Caddy, which serves the site `http://localhost:<port>`.
+// Caddy only honours requests whose Host header is `localhost`; a request
+// addressed to `127.0.0.1:<port>` (the old default) is answered with an empty
+// 200 and the upstream is never reached. So the canonical FRONT host is
+// `localhost`, not `127.0.0.1`. (The API itself is still reached directly on
+// 127.0.0.1:8082, which has no such restriction.)
+const FRONT_HOST = pick('PRISM_FRONT_HOST') || 'localhost';
 // PRISM_SITE is honoured as an alias because F19 has always used it, and
 // silently repointing that suite at the backend would break it silently — the
 // worst kind of break, because it still "passes" against the wrong target.
