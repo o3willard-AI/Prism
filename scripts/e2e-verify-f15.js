@@ -217,6 +217,13 @@ const read = (p) => fs.readFileSync(p, 'utf8');
   check('the Library badge is fed from /lenses (updateBadges), not static markup',
         /id="badge-lenses"/.test(html) && /badge-lenses/.test(app)
         && !/badge-req|badge-hyp|badge-rat/.test(html));
+  // O-02: target order — Desk (default) -> Lens Library -> Knowledge ->
+  // Workflows. Humans re-enter the desk constantly; workflows are plumbing.
+  check('nav order is Desk -> Lens Library -> Knowledge -> Workflows (O-02)',
+        navViews.join(',') === 'dashboard,library,knowledge,workflows', navViews.join(', '));
+  check('the desk is the default view (first nav item, marked active)',
+        navViews[0] === 'dashboard'
+        && /<div class="nav-item active" data-view="dashboard"/.test(html));
 
   console.log(`\n${pass}/${pass + fail} checks passed`);
   if (fail) { console.log(`${fail} FAILED`); process.exit(1); }

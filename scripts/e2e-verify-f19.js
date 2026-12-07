@@ -103,6 +103,11 @@ const sleep = (ms) => new Promise(r => setTimeout(r, ms));
     check('sidebar has exactly the four expected views (O-01: one Library item)',
           nav.length === 4 && ['library','dashboard','workflows','knowledge']
                 .every(v => nav.includes(v)), nav.join(', '));
+    // O-02: target order — Desk (default) -> Lens Library -> Knowledge ->
+    // Workflows, asserted on the REAL DOM order, not just membership.
+    check('sidebar order is Desk -> Lens Library -> Knowledge -> Workflows (O-02)',
+          JSON.stringify(nav) === JSON.stringify(['dashboard','library','knowledge','workflows']),
+          nav.join(', '));
     check('the retired Ingest nav item is gone', !nav.includes('ingest'), nav.join(', '));
     check('no hardcoded per-lens nav items remain (O-01)',
           !['requirements','hypotheses','rationalizations'].some(v => nav.includes(v)),
@@ -173,6 +178,21 @@ const sleep = (ms) => new Promise(r => setTimeout(r, ms));
     check('the scoped view offers the way back to the library',
           (await page.eval('document.getElementById("topbar-actions").innerHTML'))
             .includes('gotoView(\'library\')'));
+
+    // O-02: every one of the four sections still resolves via deep link.
+    const resolves = async (v, title) => {
+      try {
+        await page.goto(API + '/prism/?view=' + v);
+        await page.waitFor(
+          `document.getElementById("topbar-title").textContent === ${JSON.stringify(title)}`,
+          8000, v);
+        return true;
+      } catch { return false; }
+    };
+    for (const [v, title] of [['dashboard','Crafting Table'], ['library','Lens Library'],
+                              ['knowledge','Knowledge Base'],  ['workflows','Workflows']]) {
+      check(`?view=${v} resolves to ${title}`, await resolves(v, title));
+    }
     await page.goto(API + '/prism/');
     await page.waitFor('document.getElementById("desk-content")', 10000, 'desk');
 

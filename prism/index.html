@@ -26,6 +26,18 @@
 
   <div class="sidebar-divider"></div>
 
+  <!-- O-02: target order — Desk (default) -> Lens Library -> Knowledge ->
+       Workflows. Humans re-enter the desk constantly; they pick lenses
+       second; knowledge is reference; workflows are Prism's plumbing and are
+       visited least. Search stays a topbar action (filters land in T-08). -->
+  <div class="sidebar-section">
+    <div class="nav-item active" data-view="dashboard" onclick="nav(this)">
+      <span class="icon">◈</span><span>Crafting Table</span>
+    </div>
+  </div>
+
+  <div class="sidebar-divider"></div>
+
   <div class="sidebar-section">
     <div class="sidebar-section-label">Thought Lenses</div>
     <!-- O-01: ONE Lens Library entry, fed by GET /lenses. The three founding
@@ -41,21 +53,18 @@
   <div class="sidebar-divider"></div>
 
   <div class="sidebar-section">
-    <div class="sidebar-section-label">Workflows</div>
-    <div class="nav-item active" data-view="dashboard" onclick="nav(this)">
-      <span class="icon">◈</span><span>Crafting Table</span>
-    </div>
-    <div class="nav-item" data-view="workflows" onclick="nav(this)">
-      <span class="icon">⚙️</span><span>Workflows</span>
+    <div class="sidebar-section-label">Knowledge Base</div>
+    <div class="nav-item" data-view="knowledge" onclick="nav(this)">
+      <span class="icon">📚</span><span>Knowledge</span>
     </div>
   </div>
 
   <div class="sidebar-divider"></div>
 
   <div class="sidebar-section">
-    <div class="sidebar-section-label">Knowledge Base</div>
-    <div class="nav-item" data-view="knowledge" onclick="nav(this)">
-      <span class="icon">📚</span><span>Knowledge</span>
+    <div class="sidebar-section-label">Workflows</div>
+    <div class="nav-item" data-view="workflows" onclick="nav(this)">
+      <span class="icon">⚙️</span><span>Workflows</span>
     </div>
   </div>
 </nav>
