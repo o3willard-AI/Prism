@@ -1660,6 +1660,21 @@ function _capChip(match, demand, capability, warning) {
   return `<span class="cap-chip ${ok ? 'cap-match' : 'cap-mismatch'}" title="${escHtml(tip)}">${match.toUpperCase()}</span>`;
 }
 
+// T-02: the test-light provenance chip. The verdict is the server's —
+// prism/provenance.py is the one evidence resolver, and /lenses renders
+// from it. 'untested' = shelved ACTIVE with no resolvable test-light
+// evidence (Checkpoint B invisible) — a warning, never a silent pass.
+// Non-active statuses are exempt and render no chip.
+function _provChip(provenance) {
+  if (provenance === 'tested') {
+    return `<span class="cap-chip cap-tested" title="Test-light provenance: **First emission:** and **Test session:** both resolve to real evidence.">TESTED</span>`;
+  }
+  if (provenance === 'untested') {
+    return `<span class="cap-chip cap-untested" title="Active WITHOUT test-light evidence — the **First emission:** / **Test session:** refs are missing or dangling. Shelving to active now requires both to resolve.">UNTESTED-ACTIVE</span>`;
+  }
+  return '';
+}
+
 function _lensPriorityBadge(priority) {
   const colors = { must: '#15803d', should: '#2563eb', could: '#7c3aed', wont: '#9ca3af' };
   return `<span class="badge-status" style="background:${colors[priority] || '#6b7280'};color:#fff">${escHtml(priority)}</span>`;
@@ -1704,6 +1719,7 @@ async function renderLensBrowser(area, lens) {
               <span class="badge-status badge-${escHtml(it.status)}">${escHtml(it.status)}</span>
               ${it.priority ? _lensPriorityBadge(it.priority) : ''}
               ${_capChip(it.match, it.demand, it.capability)}
+              ${_provChip(it.provenance)}
               ${it.confidence ? `<span style="font-size:12px;color:var(--text-secondary)">conf: ${escHtml(String(it.confidence))}</span>` : ''}
               ${lens === 'rationalizations' && it.date ? `<span class="rr-meta">${escHtml(it.date)}</span>` : ''}
             </div>`).join('')}
@@ -1754,6 +1770,8 @@ async function openLensInPanel(lens, path) {
           <!-- Row 2: meta snippets -->
           <div style="display:flex;gap:20px;flex-wrap:wrap;font-size:12.5px;color:var(--text-secondary)">
             ${meta.outcome_delta ? `<span style="flex-basis:100%">⚖ Outcome delta: ${escHtml(meta.outcome_delta)}</span>` : ''}
+            ${meta.test_session ? `<span>🧪 Test session: ${escHtml(meta.test_session)}</span>` : ''}
+            ${meta.first_emission ? `<span>⬡ First emission: ${escHtml(meta.first_emission)}</span>` : ''}
             ${meta.created   ? `<span>📅 Created: ${escHtml(meta.created)}</span>` : ''}
             ${meta.artifact  ? `<span>📄 Artifact: <code style="font-size:11px">${escHtml(meta.artifact)}</code></span>` : ''}
             ${meta.owner     ? `<span>👤 ${escHtml(meta.owner)}</span>` : ''}

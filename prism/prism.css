@@ -291,6 +291,9 @@
   }
   .cap-match    { background: #f0fdf4; color: #15803d; border: 1px solid #bbf7d0; }
   .cap-mismatch { background: #fffbeb; color: #b45309; border: 1px solid #fde68a; }
+  /* T-02: test-light provenance chips. */
+  .cap-tested   { background: #f0fdf4; color: #15803d; border: 1px solid #bbf7d0; }
+  .cap-untested { background: #fef2f2; color: #b91c1c; border: 1px solid #fecaca; }
   .cap-banner {
     margin-bottom: 12px; padding: 10px 12px; border-radius: 8px;
     background: #fffbeb; border: 1px solid #fde68a; color: #92400e;

@@ -24,6 +24,7 @@ from urllib.parse import urlparse, parse_qs, unquote
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from extract import UnsupportedDocument, extract_document  # noqa: E402
 import agentic  # noqa: E402
+import provenance  # noqa: E402  (T-02: the one test-light evidence resolver)
 import adjudicate  # noqa: E402
 import interrogate  # noqa: E402
 import thresholds  # noqa: E402
@@ -338,6 +339,11 @@ def list_lenses() -> dict:
                     # T-01: the outcome delta — the anchor shown on rows and
                     # session cards, the Checkpoint-A ratification object.
                     "outcome_delta": meta.get("outcome_delta", ""),
+                    # T-02: test-light provenance. 'active' lenses carry
+                    # 'tested' (both refs resolve to real evidence) or
+                    # 'untested' (Checkpoint B invisible — rendered as a
+                    # warning chip). Other statuses are exempt (null).
+                    "provenance": None,
                 })
         # T-03: per-item match, computed against ONE best-claimant lookup
         # per lens (not one config scan per row).
@@ -346,6 +352,12 @@ def list_lenses() -> dict:
             it["runner"] = runner if it["demand"] else None
             it["capability"] = cap if it["demand"] else None
             it["match"] = _verdict(it["demand"], cap)
+            # T-02: the chip data, from the SAME resolver the transition gate
+            # and the backfill pass use (F9: one definition of evidence).
+            if it["status"] == "active":
+                it["provenance"] = (
+                    "tested" if provenance.lens_evidence(DATA_ROOT, it["path"])["evidence"]
+                    else "untested")
         lenses[lens] = items
         counts[lens] = lens_counts
 
@@ -735,7 +747,14 @@ def list_crafting_methods() -> list:
 
 def set_method_status(body: dict) -> tuple[int, dict]:
     """Mark a method superseded/deprecated (fork 5: 'we will not return
-    here'). Content stays immutable — only the status fields change."""
+    here'). Content stays immutable — only the status fields change.
+
+    T-02: this is also the lens-shelving path — when a LENS file is moved
+    INTO `active` (from any other status), both test-light provenance refs
+    must resolve, or the transition is rejected naming the missing ref(s).
+    Exits from active, and transitions on crafting methods, are untouched:
+    the rule gates entry into active, not exits, and retired artifacts may
+    legitimately lack provenance."""
     rel = (body.get("path") or "").strip()
     status = (body.get("status") or "").strip().lower()
     if status not in ("active", "superseded", "deprecated"):
@@ -743,6 +762,22 @@ def set_method_status(body: dict) -> tuple[int, dict]:
     content, err = read_file(rel)
     if err:
         return 404, {"error": err}
+
+    # T-02: gate the ENTRY into active for lens files. ref_verdict() — not
+    # lens_evidence(): the standing-state exemption (drafts need no evidence)
+    # must not blind the gate at the moment of entry.
+    top = rel.split("/")[0]
+    if status == "active" and top in provenance.LENS_FOLDERS:
+        prior = parse_frontmatter(content).get("status", "draft").lower()
+        if prior != "active":   # already active: not a transition, no gate
+            verdict = provenance.ref_verdict(DATA_ROOT, rel)
+            if not verdict["evidence"]:
+                return 400, {
+                    "error": "shelving to active requires both test-light "
+                             "provenance refs to resolve: " + "; ".join(verdict["missing"]),
+                    "missing": verdict["missing"],
+                }
+
     lines = content.splitlines()
     for i, line in enumerate(lines):
         if line.startswith("**Status:**"):
@@ -1573,6 +1608,16 @@ class PrismHandler(http.server.BaseHTTPRequestHandler):
                 return self.send_error_json(400, "lens required")
             rel = (qs.get("path", [""])[0] or "").strip() or None
             self.send_json(200, capability_check(lens, rel))
+
+        elif path == "/provenance":
+            # T-02: the test-light evidence verdict for one lens file, from
+            # the SAME resolver the chips and the transition gate render
+            # from (F9). The backfill pass queries this route, so the pass
+            # and the product can never disagree about what counts.
+            rel = (qs.get("path", [""])[0] or "").strip()
+            if not rel:
+                return self.send_error_json(400, "path required")
+            self.send_json(200, provenance.lens_evidence(DATA_ROOT, rel))
 
         elif path == "/tree":
             self.send_json(200, build_tree(DATA_ROOT, DATA_ROOT))
