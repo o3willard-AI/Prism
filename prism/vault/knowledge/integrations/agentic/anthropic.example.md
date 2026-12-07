@@ -9,6 +9,7 @@
 **Kind:** anthropic
 **Endpoint:** https://api.anthropic.com/v1/messages
 **Model:** claude-sonnet-4-5
+**Capability:** L4
 **Auth env:** ANTHROPIC_API_KEY
 **Auth header:** x-api-key
 **Auth prefix:** 
