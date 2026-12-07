@@ -313,7 +313,7 @@ const QUEUE_PAGE = _deskQueue.per;
 // Renamed from "Front Door" 25 Aug 2026: it sits under Workflows, below
 // Thought Lenses — users use lenses far more often than they craft them.
 
-let _desk = { content: '', type: 'unordered', lens: null, fileLoaded: null };
+let _desk = { content: '', type: 'unordered', lens: null, fileLoaded: null, delta: '' };
 
 async function renderDashboard(area) {
   await renderDesk(area);
@@ -348,7 +348,10 @@ async function renderDesk(area) {
           const label = p.name.split('/').pop().replace('.md','').replace(/^\d{4}-\d{2}-\d{2}-/,'').replace(/-/g,' ');
           return `<div class="desk-continue-row">
             <span class="desk-pause-tag">⏸ paused</span>
-            <span style="flex:1;font-size:13.5px;font-weight:600">${escHtml(label)}</span>
+            <div style="flex:1;min-width:0">
+              <span style="font-size:13.5px;font-weight:600">${escHtml(label)}</span>
+              ${p.outcome_delta ? `<div style="font-size:11.5px;color:var(--text-secondary);margin-top:2px">⚖ ${escHtml(p.outcome_delta)}</div>` : ''}
+            </div>
             <button class="desk-door" onclick="continueWorkflow('${escHtml(p.path)}','${p.lens}','desk-content')">Resume →</button>
           </div>`;
         }).join('')}
@@ -513,6 +516,25 @@ async function renderDesk(area) {
             style="width:auto;accent-color:#f59e0b">
           🔒 Private — exclude from source copies and repo pushes
         </label>
+
+        <!-- T-01: the outcome delta — REQUIRED before lens commitment, and
+             placed before the doors on purpose (desk step order: arrival
+             shape -> outcome delta -> interrogation -> lens commitment ->
+             doors). It becomes the Checkpoint-A ratification object, the
+             measurable at test-light time, and the anchor on the lens. -->
+        <div style="margin-top:16px">
+          <label class="form-label" for="desk-delta" style="font-size:12.5px">
+            Outcome delta — what must now be possible downstream that isn’t today?
+          </label>
+          <input type="text" class="form-input" id="desk-delta" style="width:100%;margin-top:6px"
+            placeholder="e.g. The team can decide X without waiting on Y…"
+            value="${escHtml(_desk.delta || '')}" oninput="_desk.delta = this.value">
+          <div style="font-size:11.5px;color:var(--text-secondary);margin-top:5px">
+            Required before a lens is committed. It becomes the Checkpoint-A
+            ratification object, the measurable at test-light time, and the
+            anchor shown on the lens.
+          </div>
+        </div>
 
         <div class="form-label" style="margin-top:18px;margin-bottom:8px">Route it through a lens:</div>
         <div class="desk-doors" id="desk-doors">${lensDoors}</div>
@@ -925,6 +947,19 @@ async function deskSubmit() {
   errEl.textContent = '';
   if (!content) { errEl.textContent = 'Add the raw thought first — the lens needs light to refract.'; return; }
 
+  // T-01: the outcome delta is REQUIRED before lens commitment. Blocking
+  // with guidance (not silently) is the point: the delta becomes the
+  // Checkpoint-A ratification object and the test-light measurable, so a
+  // lens without one has nothing to be ratified against.
+  const delta = (_desk.delta || '').trim();
+  if (!delta) {
+    errEl.textContent = 'Name the outcome delta first — what must now be possible downstream that isn\'t today? ' +
+      'It becomes the Checkpoint-A ratification object and the measurable at test-light time.';
+    const el = document.getElementById('desk-delta');
+    if (el) el.focus();
+    return;
+  }
+
   const lensKey = _desk.lens;
   const ingType = _desk.type;
 
@@ -943,14 +978,14 @@ async function deskSubmit() {
   // 2. Create the lens item from the ingested artifact
   let r;
   try {
-    r = await apiPost(cfg.endpoint, { title: autoName(cfg.seedWord), artifact_path: ing.path });
+    r = await apiPost(cfg.endpoint, { title: autoName(cfg.seedWord), artifact_path: ing.path, outcome_delta: delta });
   } catch (e) { errEl.textContent = e.message; return; }
   if (!r.ok) { errEl.textContent = r.message || 'Could not create the lens item.'; return; }
 
   // 3. Clear the desk and launch straight into the workflow chat (no wizard)
   const lensPath = r.path;
   const lensTitle = lensPath.split('/').pop().replace('.md','').replace(/^\d{4}-\d{2}-\d{2}-/,'');
-  _desk = { content: '', type: 'unordered', lens: null, fileLoaded: null };
+  _desk = { content: '', type: 'unordered', lens: null, fileLoaded: null, delta: '' };
   _deskPrivate = false;   // F9: private decision resets with the desk
   toast('✅ ' + cfg.noun + ' created');
   renderWorkflowChat(document.getElementById('content-area'), {
@@ -961,7 +996,10 @@ async function deskSubmit() {
     gibberishPath: ing.path,
     artifactTitle: lensTitle,
     subAssets:     [],
-    agentGreeting: 'Your ' + cfg.noun.toLowerCase() + ' is created at `' + lensPath + '`. Loading the seed…',
+    outcomeDelta:  delta,   // T-01: rides into the session so the delta is
+                            // visible through the draft-to-active transition
+    agentGreeting: 'Your ' + cfg.noun.toLowerCase() + ' is created at `' + lensPath +
+      '`. Checkpoint-A ratification object: “' + delta + '”. Loading the seed…',
   });
 }
 
@@ -1376,6 +1414,14 @@ async function continueWorkflow(relPath, lensKey, contentId) {
     if (cap.warning) toast('⚠️ ' + cap.warning, true);
   } catch { /* a missing check must never block the workflow */ }
 
+  // T-01: pick the outcome delta back up from the lens front matter so the
+  // resumed session carries it through the draft-to-active transition.
+  let outcomeDelta = null;
+  try {
+    const { content } = await apiGet(`/file?path=${encodeURIComponent(relPath)}`);
+    outcomeDelta = parseMarkdownMeta(content).outcome_delta || null;
+  } catch { /* the workflow opens regardless */ }
+
   renderWorkflowChat(document.getElementById('content-area'), {
     title:         wfName,
     workflowId:    cfg.defaultWorkflow || 'ad-hoc',
@@ -1383,7 +1429,10 @@ async function continueWorkflow(relPath, lensKey, contentId) {
     artifactPath:  relPath,
     artifactTitle: name,
     subAssets:     [],
-    agentGreeting: `Resuming workflow for **"${name}"** (\`${relPath}\`).\n\nReading artifact… one moment.`,
+    outcomeDelta:  outcomeDelta,
+    agentGreeting: `Resuming workflow for **"${name}"** (\`${relPath}\`).` +
+      (outcomeDelta ? `\n\nCheckpoint-A ratification object: “${outcomeDelta}”.` : '') +
+      `\n\nReading artifact… one moment.`,
     resuming:      true,
   });
 }
@@ -1650,7 +1699,7 @@ async function renderLensBrowser(area, lens) {
             <div class="record-row" onclick="openLensInPanel('${lens}','${it.path}')">
               <div>
                 <div class="rr-title">${escHtml(_lensRowTitle(it.name))}</div>
-                <div class="rr-meta" style="margin-top:4px">${escHtml(lens === 'rationalizations' ? (it.context || it.path) : it.path)}</div>
+                <div class="rr-meta" style="margin-top:4px">${escHtml(it.outcome_delta || (lens === 'rationalizations' ? (it.context || it.path) : it.path))}</div>
               </div>
               <span class="badge-status badge-${escHtml(it.status)}">${escHtml(it.status)}</span>
               ${it.priority ? _lensPriorityBadge(it.priority) : ''}
@@ -1704,6 +1753,7 @@ async function openLensInPanel(lens, path) {
           </div>
           <!-- Row 2: meta snippets -->
           <div style="display:flex;gap:20px;flex-wrap:wrap;font-size:12.5px;color:var(--text-secondary)">
+            ${meta.outcome_delta ? `<span style="flex-basis:100%">⚖ Outcome delta: ${escHtml(meta.outcome_delta)}</span>` : ''}
             ${meta.created   ? `<span>📅 Created: ${escHtml(meta.created)}</span>` : ''}
             ${meta.artifact  ? `<span>📄 Artifact: <code style="font-size:11px">${escHtml(meta.artifact)}</code></span>` : ''}
             ${meta.owner     ? `<span>👤 ${escHtml(meta.owner)}</span>` : ''}
@@ -1785,6 +1835,10 @@ function renderWorkflowChat(area, config = {}) {
   _chat.artifactTitle   = config.artifactTitle || null;
   _chat.subAssets       = config.subAssets     || [];
   _chat.lensKey         = config.lensKey       || null;
+  // T-01: the outcome delta rides with the session — it is the Checkpoint-A
+  // ratification object and must stay visible through the draft-to-active
+  // transition (the post-processing menu where a draft decides its fate).
+  _chat.outcomeDelta    = config.outcomeDelta  || null;
   _chat.wfStep          = 'init';
   _chat.artifactContent = null;
   _chat.artifactMeta    = null;
@@ -2422,7 +2476,19 @@ function _wfReqRespond(userText) {
 
 function _wfReqPostProcessMsg() {
   return `✅ PRD Gate output received. Choose how to proceed:\n\n` +
-    `Use the action buttons below to continue.`;
+    `Use the action buttons below to continue.` + _wfDeltaAnchor();
+}
+
+// T-01: the outcome delta, shown at the draft-to-active transition — the
+// post-processing menu is where a draft lens decides its fate toward the
+// shelf, so the Checkpoint-A ratification object / test-light measurable
+// must be visible there. Empty (older lenses crafted before T-01) -> nothing
+// rendered, never a placeholder.
+function _wfDeltaAnchor() {
+  const d = ((_chat.outcomeDelta) || '').trim();
+  return d
+    ? `\n\n**Outcome delta** (Checkpoint-A ratification object · test-light measurable): ${d}`
+    : '';
 }
 
 // Called by post-processing option buttons
@@ -2632,7 +2698,7 @@ function _wfRatRespond(userText) {
 }
 
 function _wfRatPostProcessMsg() {
-  return `✅ Synthesis output received. Choose how to proceed:\n\nUse the action buttons below to continue.`;
+  return `✅ Synthesis output received. Choose how to proceed:\n\nUse the action buttons below to continue.` + _wfDeltaAnchor();
 }
 
 function _wfRatIntentSynthPromptRaw(path, type, content) {
@@ -2737,7 +2803,7 @@ function _wfHypRespond(userText) {
 }
 
 function _wfHypPostProcessMsg() {
-  return `✅ Hypothesis brief received and written into the lens file (status: review). Choose how to proceed:\n\nUse the action buttons below to continue.`;
+  return `✅ Hypothesis brief received and written into the lens file (status: review). Choose how to proceed:\n\nUse the action buttons below to continue.` + _wfDeltaAnchor();
 }
 
 function _wfHypGatePromptRaw(path, name, content) {
@@ -2952,7 +3018,7 @@ function _wfUxAdvance() {
 function _wfUxPostProcessMsg() {
   return `✅ UX Hand-off Specification received and written into the file ` +
          `(status: \`ux-ready\`). It is now ready to hand to the UX team — ` +
-         `no follow-up request should be needed.\n\nChoose how to proceed:`;
+         `no follow-up request should be needed.\n\nChoose how to proceed:` + _wfDeltaAnchor();
 }
 
 function _wfUxBridgePromptRaw(path, name, content) {

@@ -192,6 +192,7 @@ const PROSE = `so basically the ${TOKEN} export feature keeps failing whenever t
   await run('renderDesk(document.getElementById("content-area"))');
   byId['desk-content'].value = PROSE;
   run('_desk.content = ' + JSON.stringify(PROSE));
+  run('_desk.delta = "f10 classify-submit delta"');   // T-01: required at the desk
   run('_classifyTrigger(_classifySurfaces.desk)');
   await sleep(700);
   check('pre-submit classification landed (prose -> unordered)', run('_desk.type') === 'unordered');

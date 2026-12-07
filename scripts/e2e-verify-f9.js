@@ -92,7 +92,7 @@ const PROSE = `so basically the ${TOKEN} export feature keeps failing whenever t
   check('that call site lives inside ingestArtifact',
     /function ingestArtifact[\s\S]{0,400}apiPost\('\/ingest'/.test(script));
   check('deskSubmit routes through ingestArtifact',
-    /function deskSubmit[\s\S]{0,800}ingestArtifact\(/.test(script));
+    /function deskSubmit[\s\S]{0,1600}ingestArtifact\(/.test(script));
   check('no hardcoded is_private: false remains in ingest callers',
     !/ingestArtifact\([^)]*is_private:\s*false/.test(script.replace(/\s+/g, ' ')));
   check('deskFileSelect has no inline FileReader',
@@ -150,6 +150,7 @@ const PROSE = `so basically the ${TOKEN} export feature keeps failing whenever t
   await run('renderDesk(document.getElementById("content-area"))');
   byId['desk-content'].value = PROSE;
   run('_desk.content = ' + JSON.stringify(PROSE));
+  run('_desk.delta = "f9 private-submit delta"');   // T-01: required at the desk
   run('_deskPrivate = true');
   run("deskLensDoor('requirements')");
   await sleep(2500);
@@ -194,6 +195,7 @@ const PROSE = `so basically the ${TOKEN} export feature keeps failing whenever t
   await run('renderDesk(document.getElementById("content-area"))');
   byId['desk-content'].value = PROSE;
   run('_desk.content = ' + JSON.stringify(PROSE));
+  run('_desk.delta = "f9 public-submit delta"');   // T-01: required at the desk
   run('_deskPrivate = false');
   run("deskLensDoor('requirements')");
   await sleep(2500);
