@@ -499,17 +499,16 @@ async function renderDesk(area) {
           <span id="desk-drop-label">📂 or drop / browse a file instead — text, PDF, or Office documents</span>
         </div>
 
-        <details style="margin-top:14px">
-          <summary class="form-label" style="font-size:12px;cursor:pointer">Input shape (auto-detected from the text — adjust if Prism guessed wrong)</summary>
-          <select class="form-select" id="desk-type" onchange="_desk.type = this.value" style="max-width:320px;margin-top:8px">
-            <option value="unordered">📝 Unordered text / brain dump</option>
-            <option value="formatted">📄 Formatted or ordered text</option>
-            <option value="dictation">🎤 Dictation / transcript</option>
-            <option value="media">🎬 Media</option>
-            <option value="code">💻 Code</option>
-          </select>
-        </details>
-        <div id="desk-type-hint" style="font-size:11.5px;color:var(--text-secondary);margin-top:6px"></div>
+        <!-- R-03 / F31: classification is the machine's job, and the boundary
+             is real — there is NO human-facing type control here. /classify
+             runs as an advisory XHR (machine-to-machine) and its verdict
+             renders as the chip below. A control that asks the human to
+             state a type "would recreate exactly the bug that /classify
+             represents" (the backend's own words, /interrogate). -->
+        <div style="margin-top:14px">
+          <div class="form-label" style="font-size:12px">Input shape (auto-detected from the text)</div>
+          <div id="desk-type-hint" style="font-size:11.5px;color:var(--text-secondary);margin-top:6px"></div>
+        </div>
 
         <label style="display:flex;align-items:center;gap:8px;margin-top:12px;cursor:pointer;font-size:12.5px;color:var(--text-secondary);user-select:none">
           <input type="checkbox" id="desk-private" onchange="_deskPrivate = this.checked"
@@ -581,10 +580,12 @@ async function renderDesk(area) {
     e.preventDefault(); zone.classList.remove('drag-over'); deskFileSelect(e.dataTransfer.files);
   });
 
-  // F10: auto-classify desk input as it is typed or file-loaded.
+  // F10: auto-classify desk input as it is typed or file-loaded. R-03:
+  // advisory only — no human control; the verdict lands in state via
+  // onClassified and renders as the hint chip.
   _classifySurfaces.desk = {
-    selectId: 'desk-type', contentId: 'desk-content', hintId: 'desk-type-hint',
-    filename: _desk.fileLoaded || '', seq: 0, touched: false, timer: null, lastKey: null,
+    contentId: 'desk-content', hintId: 'desk-type-hint',
+    filename: _desk.fileLoaded || '', seq: 0, timer: null, lastKey: null,
     onClassified: v => { _desk.type = v; },
   };
   _classifyWire(_classifySurfaces.desk);
@@ -4062,8 +4063,11 @@ function setTopbarAction(html) {
 // ── F10: Auto-classification at ingest ────────────────────────────────────
 // The lens system's own philosophy: classification is agent work. The UI
 // used to ask the human to classify their own thought at every ingest
-// surface. Now the machine infers from the text itself and the human only
-// confirms-or-corrects — and their correction is final (state is sticky).
+// surface. The machine infers from the text itself — and since R-03 there
+// is NO human-facing type control at all: /classify is an advisory XHR
+// (machine-to-machine), its verdict renders as a chip, and the boundary is
+// enforced by e2e-verify-r3.js. A human-facing classification control
+// "would recreate exactly the bug that /classify represents" (F31).
 //
 // Backend: POST /classify {content, filename} -> {type, confidence, basis}
 
@@ -4426,10 +4430,10 @@ const _TYPE_ICONS = {
 let _classifySurfaces = {};
 
 // Debounced classification per surface. state:
-//   { selectId, hintId, seq, touched, timer, lastKey }
+//   { contentId, hintId, seq, timer, lastKey }
+// R-03: advisory only — there is no select to write to and no human
+// override to respect; the verdict lands in state via onClassified.
 async function _classifyRun(surface) {
-  const selectEl = document.getElementById(surface.selectId);
-  if (!selectEl) return;
   const contentEl = document.getElementById(surface.contentId);
   const content = contentEl ? contentEl.value : '';
   const filename = surface.filename || '';
@@ -4448,13 +4452,7 @@ async function _classifyRun(surface) {
     const r = await apiPost('/classify', { content, filename });
     if (mySeq !== surface.seq) return;   // a newer input superseded us
     if (!r.type) return;
-    if (!surface.touched) {
-      selectEl.value = r.type;
-      // some surfaces may lack an option (desk has no 'application')
-      if (selectEl.value !== r.type) selectEl.value = 'unordered';
-      // keep local state in sync for surfaces that read a JS var
-      if (surface.onClassified) surface.onClassified(selectEl.value);
-    }
+    if (surface.onClassified) surface.onClassified(r.type);
     _classifyHint(surface, r);
   } catch (e) { /* classification is advisory — never block ingest */ }
 }
@@ -4474,13 +4472,8 @@ function _classifyWire(surface, extra) {
   const fire = () => _classifyTrigger(surface);
   const contentEl = document.getElementById(surface.contentId);
   if (contentEl) contentEl.addEventListener('input', fire);
-  const selectEl = document.getElementById(surface.selectId);
-  if (selectEl) {
-    selectEl.addEventListener('change', () => {
-      surface.touched = true;   // human override wins — stop auto-setting
-      if (surface.onClassified) surface.onClassified(selectEl.value);
-    });
-  }
+  // R-03: no select listener — there is no human-facing type control to
+  // wire. The classification is advisory (machine-to-machine XHR).
   if (extra) extra(fire);
   fire();
 }

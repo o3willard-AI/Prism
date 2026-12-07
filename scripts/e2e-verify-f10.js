@@ -3,8 +3,9 @@
 // Exercises classification through the REAL backend (Apache -> api-server):
 //   - POST /classify: deterministic type inference (content + filename),
 //     every verdict carrying a human-readable basis
-//   - desk surface: typing auto-sets the type select AND _desk.type,
-//     human override is sticky (machine stops second-guessing)
+//   - desk surface: typing advisory-classifies into _desk.type and the
+//     hint chip — R-03: there is NO human-facing type control at all
+//     (the boundary is asserted by e2e-verify-r3.js)
 //   - stale-response race guard (newer input wins)
 //   - all three ingest surfaces (desk / legacy Ingest / wizard quick-ingest)
 //     share the ONE backend rule — no divergent local heuristics left
@@ -119,42 +120,48 @@ const PROSE = `so basically the ${TOKEN} export feature keeps failing whenever t
   r = await apiPost('/prism/api/classify', { content: '', filename: '' });
   check('empty input -> unordered default', r.type === 'unordered' && r.confidence === 'default');
 
-  // ── 2) Desk surface auto-classifies as the user types ──────────────────
+  // ── 2) Desk surface: advisory classification as the user types ─────────
   await run('renderDesk(document.getElementById("content-area"))');
   check('desk registers a classify surface', !!run('_classifySurfaces.desk'));
   const desk = run('_classifySurfaces.desk');
 
+  // R-03 boundary: the desk renders NO type control — only the advisory chip.
+  // (The queue pager's page-size select is legitimate — not a type control.)
+  const deskHtml = byId['content-area'].innerHTML;
+  check('R-03: the desk renders no type control',
+        !/id="desk-type"/.test(deskHtml)
+        && !/option value="(unordered|formatted|dictation|media|code)"/.test(deskHtml));
+  check('R-03: the advisory hint element exists', /id="desk-type-hint"/.test(deskHtml));
+
   byId['desk-content'].value = PYCODE;
   run('_classifyTrigger(_classifySurfaces.desk)');
   await sleep(700);   // 350ms debounce + real HTTP
-  check('desk select auto-set to code', byId['desk-type'].value === 'code');
-  check('_desk.type synced via onClassified', run('_desk.type') === 'code');
+  check('the advisory verdict lands in state', run('_desk.type') === 'code');
   check('hint shows detected type + basis',
     String(byId['desk-type-hint'].innerHTML).includes('detected') &&
     String(byId['desk-type-hint'].innerHTML).includes('code'));
 
-  // ── 3) Human override is sticky — machine stops second-guessing ────────
-  byId['desk-type'].value = 'dictation';
-  byId['desk-type'].dispatch('change');
-  check('change marks surface touched', desk.touched === true);
-  byId['desk-content'].value = PYCODE + '\n# more typing after override';
+  // ── 3) R-03: no human override exists — the machine keeps inferring ─────
+  // There is no select to override, so re-classification simply keeps the
+  // machine's verdict current.
+  byId['desk-content'].value = PYCODE + '\n# more typing after';
   run('_classifyTrigger(_classifySurfaces.desk)');
   await sleep(700);
-  check('override survives re-classification', byId['desk-type'].value === 'dictation');
-  check('_desk.type follows the override', run('_desk.type') === 'dictation');
+  check('the machine keeps inferring (no sticky human override)', run('_desk.type') === 'code');
 
   // ── 4) Stale-response race guard ─────────────────────────────────────────
   const desk2 = run(`(() => {
-    _classifySurfaces.desk = { selectId: 'desk-type', contentId: 'desk-content',
-      hintId: 'desk-type-hint', filename: '', seq: 0, touched: false,
+    _classifySurfaces.desk = { contentId: 'desk-content',
+      hintId: 'desk-type-hint', filename: '', seq: 0,
       timer: null, lastKey: null, onClassified: v => { _desk.type = v; } };
     return _classifySurfaces.desk; })()`);
+  run('_desk.type = "dictation"');   // a prior verdict — a stale response must not overwrite it
   byId['desk-content'].value = PYCODE;
   desk2.lastKey = null;
   const p1 = run('_classifyRun(_classifySurfaces.desk)');  // in flight…
   desk2.seq += 1;                                          // …superseded by newer input
   await p1;
-  check('stale classification response dropped', byId['desk-type'].value !== 'code');
+  check('stale classification response dropped', run('_desk.type') !== 'code');
 
   // ── 5) One surface, one rule ────────────────────────────────────────────
   // F17 removed the Ingest page and the wizard, so there is exactly one
@@ -163,17 +170,16 @@ const PROSE = `so basically the ${TOKEN} export feature keeps failing whenever t
   // assert both that the desk is that surface and that the retired ones are
   // genuinely gone.
   check('the desk registers the classify surface', !!run('_classifySurfaces.desk'));
-  check('the desk type select exists', !!byId['desk-type']);
+  check('R-03: the desk renders no type select (invariant)',
+        !/id="desk-type"/.test(byId['content-area'].innerHTML));
   check('the desk hint element exists', !!byId['desk-type-hint']);
-  // Build a fresh surface: the stale-response test above deliberately left
-  // `touched` set, and a touched surface suppresses inference by design (the
-  // human has already spoken). Start clean, as a fresh render would.
-  run(`_classifySurfaces.desk = { selectId: 'desk-type', contentId: 'desk-content',
-      hintId: 'desk-type-hint', filename: '', seq: 0, touched: false,
-      timer: null, lastKey: null };`);
+  // Build a fresh surface, as a fresh render would.
+  run(`_classifySurfaces.desk = { contentId: 'desk-content',
+      hintId: 'desk-type-hint', filename: '', seq: 0,
+      timer: null, lastKey: null, onClassified: v => { _desk.type = v; } };`);
   byId['desk-content'].value = PYCODE;
   await run(`(async () => { await _classifyRun(_classifySurfaces.desk); })()`);
-  check('the one surface gets the shared verdict', byId['desk-type'].value === 'code');
+  check('the one surface gets the shared verdict', run('_desk.type') === 'code');
   check('the retired ingest surface is gone', !/renderIngest\(/.test(script));
   check('the retired quick-ingest surface is gone',
     !/_classifySurfaces\.qi|_classifySurfaces\.ing/.test(script));
