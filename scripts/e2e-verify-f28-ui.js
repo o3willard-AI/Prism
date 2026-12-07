@@ -72,6 +72,9 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
     await page.waitFor('document.getElementById("desk-content")', 10000, 'desk');
     await page.eval(`(() => { const t=document.getElementById('desk-content');
       t.value='Export fails on large reports.'; t.dispatchEvent(new Event('input')); })()`);
+    // T-01: the desk requires the outcome delta before lens commitment.
+    await page.eval(`(() => { const d=document.getElementById('desk-delta');
+      d.value='the f28-ui probe delta'; d.dispatchEvent(new Event('input')); })()`);
     await page.eval(`document.querySelector('.desk-door[data-lens="requirements"]').click()`);
     await sleep(3500);
 

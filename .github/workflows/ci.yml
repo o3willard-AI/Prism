@@ -52,7 +52,7 @@ jobs:
       - name: Run suites
         run: |
           bash scripts/ci-run.sh \
-            f2 f3 f5 f9 f10 f12 f13 f15 f16 f17 f18 f19 f20 f20-loop f21 f22 f23 f24 f27 f31-unit f29 f29b lcm t3 vault-snapshot
+            f2 f3 t1 t3 f5 f9 f10 f12 f13 f15 f16 f17 f18 f19 f20 f20-loop f21 f22 f23 f24 f27 f31-unit f29 f29b lcm vault-snapshot
 
   serial-clarity-loop:
     # F25/F26 and the stub-dependent suites (f28/f28-live/f28-ui/f31/f31-ui)

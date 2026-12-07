@@ -187,6 +187,9 @@ print(json.dumps(out))
       await page.eval(`(() => { const t=document.getElementById('desk-content');
         t.value='Checkout loses users at the address step. Maybe the form is too long.';
         t.dispatchEvent(new Event('input')); })()`);
+      // T-01: the desk requires the outcome delta before lens commitment.
+      await page.eval(`(() => { const d=document.getElementById('desk-delta');
+        d.value='the f23 clarity-bar probe delta'; d.dispatchEvent(new Event('input')); })()`);
       await page.eval(`document.querySelector('.desk-door[data-lens="${lensKey}"]').click()`);
       await sleep(3500);
       return page.eval(`(() => { const m=_chat.messages.filter(x=>x.codeBlock).slice(-1)[0];

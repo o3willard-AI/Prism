@@ -292,12 +292,25 @@ def list_lenses() -> dict:
                 if name.endswith("-pause.md") or name.endswith("-chat.md"):
                     if name.endswith("-pause.md"):
                         meta = parse_frontmatter(f.read_text(encoding="utf-8"))
+                        # T-01: the delta anchors the session card, so the
+                        # paused entry carries it — read from the lens file
+                        # the session belongs to (the sidecar is not the lens).
+                        delta = ""
+                        lens_file = DATA_ROOT / f"{lens}/{name[:-9]}.md"
+                        if lens_file.exists():
+                            try:
+                                delta = parse_frontmatter(
+                                    lens_file.read_text(encoding="utf-8")
+                                ).get("outcome_delta", "")
+                            except OSError:
+                                pass
                         paused.append({
                             "lens":     lens,
                             "path":     f"{lens}/{name[:-9]}.md",  # strip '-pause.md', add '.md'
                             "name":     name[:-9],
                             "step":     meta.get("step", ""),
                             "paused_at": meta.get("paused", ""),
+                            "outcome_delta": delta,
                         })
                     continue
                 meta = parse_frontmatter(f.read_text(encoding="utf-8"))
@@ -322,6 +335,9 @@ def list_lenses() -> dict:
                     # T-03: the lens's declared demand floor and how it sits
                     # against the best claiming runner's declared capability.
                     "demand":     _demand_of(meta),
+                    # T-01: the outcome delta — the anchor shown on rows and
+                    # session cards, the Checkpoint-A ratification object.
+                    "outcome_delta": meta.get("outcome_delta", ""),
                 })
         # T-03: per-item match, computed against ONE best-claimant lookup
         # per lens (not one config scan per row).
@@ -1739,6 +1755,14 @@ class PrismHandler(http.server.BaseHTTPRequestHandler):
             artifact_path = body.get("artifact_path", "").strip()
             if not title or not artifact_path:
                 return self.send_error_json(400, "title and artifact_path required")
+            # T-01: the outcome delta — "what must now be possible downstream
+            # that isn't today?". The Desk requires it before lens commitment;
+            # the API persists it when given (other callers may create lenses
+            # without one — the desk is where the requirement lives). It is
+            # the Checkpoint-A ratification object and the measurable at
+            # test-light time (lenscraft/01-grind-loop.md).
+            outcome_delta = (body.get("outcome_delta") or "").strip()
+            delta_fm      = f"**Outcome delta:** {outcome_delta}\n" if outcome_delta else ""
 
             artifact_content, err = read_file(artifact_path)
             if err:
@@ -1798,7 +1822,7 @@ class PrismHandler(http.server.BaseHTTPRequestHandler):
 **Created:** {date_str}
 **Last updated:** {date_str}
 **Source:** [{artifact_path}]({artifact_path})
-
+{delta_fm}
 ---
 
 ## Genesis
@@ -1869,6 +1893,10 @@ Then
             artifact_path = body.get("artifact_path", "").strip()
             if not title or not artifact_path:
                 return self.send_error_json(400, "title and artifact_path required")
+            # T-01: see /requirements/from-genesis — the outcome delta is the
+            # Checkpoint-A ratification object and the test-light measurable.
+            outcome_delta = (body.get("outcome_delta") or "").strip()
+            delta_fm      = f"**Outcome delta:** {outcome_delta}\n" if outcome_delta else ""
 
             artifact_content, err = read_file(artifact_path)
             if err:
@@ -1933,7 +1961,7 @@ Then
 **Created:** {date_str}
 **Last updated:** {date_str}
 **Source:** [{artifact_path}]({artifact_path})
-
+{delta_fm}
 ---
 
 ## Epiphany
@@ -1995,7 +2023,7 @@ Then
 **Created:** {date_str}
 **Last updated:** {date_str}
 **Source:** [{artifact_path}]({artifact_path})
-
+{delta_fm}
 ---
 
 ## Gibberish

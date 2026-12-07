@@ -180,6 +180,9 @@ const GOOD_PRD = [
     check('the clarity bar is shown before choosing a lens', bar !== 'NO BAR');
     check('and shows the requirements bar at 95%', /requirements 95%/.test(bar), bar.slice(0,90));
 
+    // T-01: the desk requires the outcome delta before lens commitment.
+    await page.eval(`(() => { const d=document.getElementById('desk-delta');
+      d.value='the f26 clarity-loop probe delta'; d.dispatchEvent(new Event('input')); })()`);
     await page.eval(`document.querySelector('.desk-door[data-lens="requirements"]').click()`);
     await sleep(3500);
     check('the workflow opened', (await page.eval('_chat.workflowId')) === 'requirements-default');
