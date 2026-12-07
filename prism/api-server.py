@@ -2147,6 +2147,9 @@ Then
         elif path == "/classify":
             # F10: infer the artifact type from raw input. Deterministic
             # heuristics — classification is lens work, not the human's.
+            # R-03: advisory XHR only (machine-to-machine), never behind a
+            # human-facing control — the boundary is asserted by
+            # scripts/e2e-verify-r3.js.
             body = self.read_body()
             if body is None:
                 return self.send_error_json(400, "Invalid JSON")
