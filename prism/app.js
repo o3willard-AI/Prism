@@ -118,9 +118,9 @@ async function gotoView(view) {
 // One palette over the whole vault; every hit routes to its own surface.
 
 const _SEARCH_ROUTE = {
-  hypotheses:       { icon: '🔬', view: 'hypotheses',       open: p => openHypInPanel(p) },
-  requirements:     { icon: '📋', view: 'requirements',     open: p => openReqInPanel(p) },
-  rationalizations: { icon: '🧩', view: 'rationalizations', open: p => openRatInPanel(p) },
+  hypotheses:       { icon: '🔬', view: 'hypotheses',       open: p => openLensInPanel('hypotheses', p) },
+  requirements:     { icon: '📋', view: 'requirements',     open: p => openLensInPanel('requirements', p) },
+  rationalizations: { icon: '🧩', view: 'rationalizations', open: p => openLensInPanel('rationalizations', p) },
   workflows:        { icon: '⚙️', view: 'workflows',        open: p => openWorkflowFile(p) },
   knowledge:        { icon: '📚', view: 'knowledge',        open: p => openFile(p, 'knowledge-content') },
 };
@@ -269,9 +269,7 @@ async function renderView(view) {
     if (view === 'dashboard')    await renderDashboard(area);
     else if (view === 'knowledge')    await renderKnowledge(area);
     else if (view === 'workflows')    await renderWorkflows(area);
-    else if (view === 'hypotheses')       await renderHypotheses(area);
-    else if (view === 'requirements')     await renderRequirements(area);
-    else if (view === 'rationalizations') await renderRationalizations(area);
+    else if (view in LENS_CONFIGS)        await renderLensBrowser(area, view);
     else if (view === 'workflow-chat')    renderWorkflowChat(area);
     else area.innerHTML = `<div class="empty-state"><p>View not found.</p></div>`;
   } catch (e) {
@@ -1498,133 +1496,89 @@ function _craftingTablePointer(noun) {
     ◈ Go to the Crafting Table to add a ${escHtml(noun.toLowerCase())}</button>`;
 }
 
-// ── Hypotheses ─────────────────────────────────────────────────────────────
+// ── LensBrowser: one browser for all three thought lenses (R-01) ──────────
+//
+// renderHypotheses / renderRequirements / renderRationalizations were three
+// near-copies of the same list → open-in-panel pattern — a live divergence
+// risk (F9: one path, not three). They are now ONE parameterized browser fed
+// from GET /lenses, which already returns every lens' items, statuses,
+// counts, badges and paused sessions in a single call. The per-lens
+// differences (icon, empty-state copy, status ordering) live in LENS_CONFIGS
+// below, so a lens is described by one config line, never a new renderer.
+//
+// Feature parity across the three retired views (locked by f2's parity
+// matrix): list · open-in-panel · status badges · priority badges · resume.
 
-async function renderHypotheses(area) {
+function _lensRowTitle(name) {
+  return name.replace(/^\d{4}-\d{2}-\d{2}-/, '').replace(/-/g, ' ').replace(/\.md$/, '');
+}
+
+function _lensPriorityBadge(priority) {
+  const colors = { must: '#15803d', should: '#2563eb', could: '#7c3aed', wont: '#9ca3af' };
+  return `<span class="badge-status" style="background:${colors[priority] || '#6b7280'};color:#fff">${escHtml(priority)}</span>`;
+}
+
+async function renderLensBrowser(area, lens) {
+  const cfg = LENS_CONFIGS[lens];
+  if (!cfg) { area.innerHTML = `<div class="empty-state"><p>View not found.</p></div>`; return; }
+
   setTopbarAction(`<button class="btn btn-ghost btn-sm" onclick="gotoView('dashboard')">◈ Crafting Table</button>`);
 
-  const tree = await apiGet('/tree');
-  const hypNode = tree.find(n => n.name === 'hypotheses');
-  const files = (hypNode?.children || []).filter(f => f.type === 'file' && !f.name.startsWith('_'));
+  // One call for the whole browser: items, counts, badges, paused sessions.
+  const data = await apiGet('/lenses');
+  const items = (data.lenses && data.lenses[lens]) || [];
 
-  if (files.length === 0) {
+  if (items.length === 0) {
     area.innerHTML = `
       <div class="empty-state">
-        <div class="es-icon">🔬</div>
-        <p>No hypotheses yet. Bring a raw thought to the Crafting Table and it becomes one.</p>
-        ${_craftingTablePointer('hypothesis')}
+        <div class="es-icon">${cfg.icon}</div>
+        <p>${cfg.emptyMsg}</p>
+        ${_craftingTablePointer(cfg.noun)}
       </div>`;
     return;
   }
 
-  const rows = await Promise.all(files.map(async f => {
-    try {
-      const { content } = await apiGet(`/file?path=${encodeURIComponent(f.path)}`);
-      const meta = parseMarkdownMeta(content);
-      return { ...f, meta, content };
-    } catch { return { ...f, meta: {}, content: '' }; }
-  }));
-
-  // Sort: validated > proposed > candidate > demoted > archived
-  const order = ['validated','proposed','candidate','demoted','archived'];
-  rows.sort((a,b) => order.indexOf(a.meta.status||'candidate') - order.indexOf(b.meta.status||'candidate'));
-
-  area.innerHTML = `
-    <div class="split-layout">
-      <div class="tree-panel">
-        <h3>Files</h3>
-        <div id="hyp-file-list">
-          ${rows.map(r => `
-            <div class="tree-item" onclick="openFile('${r.path}','hyp-content')">
-              <span class="t-icon">🔬</span>
-              <span style="flex:1;font-size:12px">${r.name.replace('.md','')}</span>
-              <span class="badge-status badge-${r.meta.status||'candidate'}" style="margin-left:4px;font-size:10px">${r.meta.status||'?'}</span>
-            </div>`).join('')}
-        </div>
-      </div>
-      <div class="view-panel">
-        <div class="file-list" id="hyp-list">
-          ${rows.map(r => `
-            <div class="record-row" onclick="openHypInPanel('${r.path}')">
-              <div>
-                <div class="rr-title">${r.name.replace(/^\d{4}-\d{2}-\d{2}-/,'').replace(/-/g,' ').replace('.md','')}</div>
-                <div class="rr-meta" style="margin-top:4px">${r.path}</div>
-              </div>
-              <span class="badge-status badge-${r.meta.status||'candidate'}">${r.meta.status||'candidate'}</span>
-              ${r.meta.confidence !== undefined ? `<span style="font-size:12px;color:var(--text-secondary)">conf: ${r.meta.confidence}</span>` : ''}
-            </div>`).join('')}
-        </div>
-        <div id="hyp-content" style="margin-top:16px"></div>
-      </div>
-    </div>`;
-}
-
-async function openHypInPanel(path) {
-  await openFile(path, 'hyp-content');
-  document.getElementById('hyp-content').scrollIntoView({ behavior: 'smooth', block: 'start' });
-}
-
-
-// ── Requirements ───────────────────────────────────────────────────────────
-
-async function renderRequirements(area) {
-  setTopbarAction(`<button class="btn btn-ghost btn-sm" onclick="gotoView('dashboard')">◈ Crafting Table</button>`);
-
-  const tree = await apiGet('/tree');
-  const node = tree.find(n => n.name === 'requirements');
-  const files = (node?.children || []).filter(f => f.type === 'file' && !f.name.startsWith('_'));
-
-  if (files.length === 0) {
-    area.innerHTML = `
-      <div class="empty-state">
-        <div class="es-icon">📋</div>
-        <p>No requirements yet. Bring a raw thought to the Crafting Table and it becomes one.</p>
-        ${_craftingTablePointer('requirement')}
-      </div>`;
-    return;
-  }
-
-  const rows = await Promise.all(files.map(async f => {
-    try {
-      const { content } = await apiGet(`/file?path=${encodeURIComponent(f.path)}`);
-      return { ...f, meta: parseMarkdownMeta(content) };
-    } catch { return { ...f, meta: {} }; }
-  }));
-
-  const order = ['review','draft','approved','deprecated'];
-  rows.sort((a,b) => order.indexOf(a.meta.status||'draft') - order.indexOf(b.meta.status||'draft'));
+  // Sort by the lens' own status order — the orders the per-lens renderers
+  // used, kept verbatim in LENS_CONFIGS so behaviour does not shift.
+  const order = cfg.statusOrder;
+  items.sort((a, b) => order.indexOf(a.status) - order.indexOf(b.status));
 
   area.innerHTML = `
     <div class="split-layout">
       <div class="view-panel">
-        <div class="file-list">
-          ${rows.map(r => `
-            <div class="record-row" onclick="openReqInPanel('${r.path}')">
+        <div class="file-list" id="lens-list-${lens}">
+          ${items.map(it => `
+            <div class="record-row" onclick="openLensInPanel('${lens}','${it.path}')">
               <div>
-                <div class="rr-title">${r.name.replace(/^\d{4}-\d{2}-\d{2}-/,'').replace(/-/g,' ').replace('.md','')}</div>
-                <div class="rr-meta" style="margin-top:4px">${r.path}</div>
+                <div class="rr-title">${escHtml(_lensRowTitle(it.name))}</div>
+                <div class="rr-meta" style="margin-top:4px">${escHtml(lens === 'rationalizations' ? (it.context || it.path) : it.path)}</div>
               </div>
-              <span class="badge-status badge-${r.meta.status||'draft'}">${r.meta.status||'draft'}</span>
-              ${r.meta.priority ? `<span class="badge-status badge-${r.meta.priority==='must'?'validated':r.meta.priority==='should'?'proposed':'candidate'}">${r.meta.priority}</span>` : ''}
+              <span class="badge-status badge-${escHtml(it.status)}">${escHtml(it.status)}</span>
+              ${it.priority ? _lensPriorityBadge(it.priority) : ''}
+              ${it.confidence ? `<span style="font-size:12px;color:var(--text-secondary)">conf: ${escHtml(String(it.confidence))}</span>` : ''}
+              ${lens === 'rationalizations' && it.date ? `<span class="rr-meta">${escHtml(it.date)}</span>` : ''}
             </div>`).join('')}
         </div>
-        <div id="req-content" style="margin-top:16px"></div>
+        <div id="${cfg.contentId}" style="margin-top:16px"></div>
       </div>
     </div>`;
 }
 
-async function openReqInPanel(path) {
-  const panel = document.getElementById('req-content');
+// One open-in-panel for every lens. The old requirements panel was the rich
+// one (badges + meta + actions); the hypotheses/rationalizations panels were
+// bare file views. This is the rich card for all three — a superset, so the
+// parity matrix holds on one code path: list, open-in-panel, status badge,
+// priority badge, resume (Continue Workflow), plus emit / view / delete.
+async function openLensInPanel(lens, path) {
+  const cfg = LENS_CONFIGS[lens] || {};
+  const contentId = cfg.contentId || 'lens-content';
+  const panel = document.getElementById(contentId);
   panel.innerHTML = '<div class="loading-block"><div class="spinner"></div></div>';
   try {
     const { content } = await apiGet(`/file?path=${encodeURIComponent(path)}`);
     const meta  = parseMarkdownMeta(content);
-    const name  = path.split('/').pop().replace('.md','').replace(/-/g,' ');
-    const lensKey = 'requirements';
-
-    const badgeColor = { review:'#f59e0b', draft:'#6b7280', approved:'#15803d', deprecated:'#9ca3af' };
-    const priBadge = { must:'#15803d', should:'#2563eb', could:'#7c3aed', wont:'#9ca3af' };
-    const status   = meta.status   || 'draft';
+    const name  = _lensRowTitle(path.split('/').pop());
+    const status = meta.status || 'draft';
     const priority = meta.priority || '';
 
     panel.innerHTML = `
@@ -1633,28 +1587,30 @@ async function openReqInPanel(path) {
           <!-- Row 1: title + badges -->
           <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:10px">
             <div style="font-size:15px;font-weight:700;flex:1;min-width:0">${escHtml(name)}</div>
-            <span class="badge-status badge-${status}">${status}</span>
-            ${priority ? `<span class="badge-status" style="background:${priBadge[priority]||'#6b7280'};color:#fff">${priority}</span>` : ''}
+            <span class="badge-status badge-${escHtml(status)}">${escHtml(status)}</span>
+            ${priority ? _lensPriorityBadge(priority) : ''}
           </div>
           <!-- Row 2: meta snippets -->
           <div style="display:flex;gap:20px;flex-wrap:wrap;font-size:12.5px;color:var(--text-secondary)">
             ${meta.created   ? `<span>📅 Created: ${escHtml(meta.created)}</span>` : ''}
             ${meta.artifact  ? `<span>📄 Artifact: <code style="font-size:11px">${escHtml(meta.artifact)}</code></span>` : ''}
             ${meta.owner     ? `<span>👤 ${escHtml(meta.owner)}</span>` : ''}
+            ${meta.context   ? `<span>🧩 ${escHtml(meta.context)}</span>` : ''}
+            ${meta.confidence ? `<span>🎯 conf: ${escHtml(String(meta.confidence))}</span>` : ''}
           </div>
           <!-- Actions -->
           <div style="display:flex;gap:8px;margin-top:14px;flex-wrap:wrap">
-            <button class="btn btn-primary btn-sm" onclick="continueWorkflow('${path}','${lensKey}','req-content')">▶ Continue Workflow</button>
+            <button class="btn btn-primary btn-sm" onclick="continueWorkflow('${path}','${lens}','${contentId}')">▶ Continue Workflow</button>
             <button class="btn btn-sm" style="background:#f0fdf4;color:#15803d;border:1px solid #bbf7d0"
-              onclick="confirmEmit('${path}','requirements','req-content')">⬡ Emit &amp; Archive</button>
-            <button class="btn btn-ghost btn-sm" onclick="openFile('${path}','req-content')">📄 View full file</button>
+              onclick="confirmEmit('${path}','${lens}','${contentId}')">⬡ Emit &amp; Archive</button>
+            <button class="btn btn-ghost btn-sm" onclick="openFile('${path}','${contentId}')">📄 View full file</button>
             <button class="btn btn-ghost btn-sm" style="color:#dc2626;border-color:#fca5a5"
-              onclick="confirmDeleteThought('${path}','${lensKey}','req-content')">🗑 Delete</button>
+              onclick="confirmDeleteThought('${path}','${lens}','${contentId}')">🗑 Delete</button>
           </div>
         </div>
       </div>`;
-    panel.scrollIntoView({ behavior: 'smooth', block: 'start' });
-  } catch(e) {
+    if (panel.scrollIntoView) panel.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  } catch (e) {
     panel.innerHTML = `<div class="card" style="color:#dc2626">⚠️ ${e.message}</div>`;
   }
 }
@@ -1669,67 +1625,16 @@ async function openReqInPanel(path) {
 // (choose a non-default workflow) is gone with it; see _wfRunnerFor() and the
 // runner-status badge in the Workflows view for how a workflow without a
 // runner is surfaced.
+//
+// R-01: LENS_CONFIGS also drives the LensBrowser — icon, empty-state copy
+// and status ordering are per-lens DATA, which is what let three per-lens
+// renderers collapse into one parameterized browser.
 
 const LENS_CONFIGS = {
-  hypotheses:      { noun: 'Hypothesis',      seedWord: 'Epiphany',  endpoint: '/hypotheses/from-epiphany',         navKey: 'hypotheses',      contentId: 'hyp-content', placeholder: 'e.g. Users churn because onboarding is too long',   defaultWorkflow: 'hypotheses-default' },
-  requirements:    { noun: 'Requirement',     seedWord: 'Genesis',   endpoint: '/requirements/from-genesis',        navKey: 'requirements',    contentId: 'req-content', placeholder: 'e.g. User can export report as PDF',               defaultWorkflow: 'requirements-default' },
-  rationalizations:{ noun: 'Rationalization', seedWord: 'Gibberish', endpoint: '/rationalizations/from-gibberish',  navKey: 'rationalizations',contentId: 'rat-content', placeholder: 'e.g. Why we did not ship feature X',             defaultWorkflow: 'rationalizations-default' },
+  hypotheses:      { noun: 'Hypothesis',      seedWord: 'Epiphany',  endpoint: '/hypotheses/from-epiphany',         navKey: 'hypotheses',      contentId: 'hyp-content', placeholder: 'e.g. Users churn because onboarding is too long',   defaultWorkflow: 'hypotheses-default',      icon: '🔬', emptyMsg: 'No hypotheses yet. Bring a raw thought to the Crafting Table and it becomes one.', statusOrder: ['validated','proposed','candidate','demoted','archived'] },
+  requirements:    { noun: 'Requirement',     seedWord: 'Genesis',   endpoint: '/requirements/from-genesis',        navKey: 'requirements',    contentId: 'req-content', placeholder: 'e.g. User can export report as PDF',               defaultWorkflow: 'requirements-default',    icon: '📋', emptyMsg: 'No requirements yet. Bring a raw thought to the Crafting Table and it becomes one.', statusOrder: ['review','draft','approved','deprecated'] },
+  rationalizations:{ noun: 'Rationalization', seedWord: 'Gibberish', endpoint: '/rationalizations/from-gibberish',  navKey: 'rationalizations',contentId: 'rat-content', placeholder: 'e.g. Why we did not ship feature X',             defaultWorkflow: 'rationalizations-default', icon: '🧩', emptyMsg: 'No rationalizations yet. Bring the reasoning behind a choice to the Crafting Table.', statusOrder: ['draft','review','approved','deprecated'] },
 };
-
-// ── Rationalizations ────────────────────────────────────────────────────────
-
-async function renderRationalizations(area) {
-  setTopbarAction(`<button class="btn btn-ghost btn-sm" onclick="gotoView('dashboard')">◈ Crafting Table</button>`);
-
-  const tree = await apiGet('/tree');
-  const node = tree.find(n => n.name === 'rationalizations');
-  const files = (node?.children || []).filter(f => f.type === 'file' && !f.name.startsWith('_'));
-
-  if (files.length === 0) {
-    area.innerHTML = `
-      <div class="empty-state">
-        <div class="es-icon">🧩</div>
-        <p>No rationalizations yet. Bring the reasoning behind a choice to the Crafting Table.</p>
-        ${_craftingTablePointer('rationalization')}
-      </div>`;
-    return;
-  }
-
-  const rows = await Promise.all(files.map(async f => {
-    try {
-      const { content } = await apiGet(`/file?path=${encodeURIComponent(f.path)}`);
-      return { ...f, meta: parseMarkdownMeta(content) };
-    } catch { return { ...f, meta: {} }; }
-  }));
-
-  const order = ['draft','review','approved','deprecated'];
-  rows.sort((a,b) => order.indexOf(a.meta.status||'draft') - order.indexOf(b.meta.status||'draft'));
-
-  area.innerHTML = `
-    <div class="split-layout">
-      <div class="view-panel">
-        <div class="file-list">
-          ${rows.map(r => `
-            <div class="record-row" onclick="openRatInPanel('${r.path}')">
-              <div>
-                <div class="rr-title">${r.name.replace(/^\d{4}-\d{2}-\d{2}-/,'').replace(/-/g,' ').replace('.md','')}</div>
-                <div class="rr-meta" style="margin-top:4px">${r.meta.context || r.path}</div>
-              </div>
-              <span class="badge-status badge-${r.meta.status||'draft'}">${r.meta.status||'draft'}</span>
-              ${r.meta.date ? `<span class="rr-meta">${r.meta.date}</span>` : ''}
-            </div>`).join('')}
-        </div>
-        <div id="rat-content" style="margin-top:16px"></div>
-      </div>
-    </div>`;
-}
-
-async function openRatInPanel(path) {
-  await openFile(path, 'rat-content');
-  document.getElementById('rat-content').scrollIntoView({ behavior: 'smooth', block: 'start' });
-}
-
-
 
 // ── Workflow Chat ───────────────────────────────────────────────────────────
 //

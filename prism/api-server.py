@@ -205,6 +205,15 @@ def list_lenses() -> dict:
                     "title":  meta.get("title", ""),
                     "created": meta.get("created", ""),
                     "last_updated": meta.get("last_updated", ""),
+                    # R-01: the LensBrowser renders list rows straight from
+                    # this payload, so the fields the three retired views
+                    # showed (requirement priority, hypothesis confidence,
+                    # rationalization context/date) ride along here — one
+                    # source, no per-lens /file fan-out.
+                    "priority":   meta.get("priority", ""),
+                    "confidence": meta.get("confidence", ""),
+                    "context":    meta.get("context", ""),
+                    "date":       meta.get("date", ""),
                 })
         lenses[lens] = items
         counts[lens] = lens_counts
