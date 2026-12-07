@@ -199,6 +199,7 @@ const PROSE = `so basically the ${TOKEN} export feature keeps failing whenever t
   byId['desk-content'].value = PROSE;
   run('_desk.content = ' + JSON.stringify(PROSE));
   run('_desk.delta = "f10 classify-submit delta"');   // T-01: required at the desk
+  run('_INTERROGATE_STATE.reply = { asked: true, verdict: "ready", questions: [] };');   // O-03: gate satisfied
   run('_classifyTrigger(_classifySurfaces.desk)');
   await sleep(700);
   check('pre-submit classification landed (prose -> unordered)', run('_desk.type') === 'unordered');

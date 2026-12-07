@@ -183,6 +183,8 @@ const GOOD_PRD = [
     // T-01: the desk requires the outcome delta before lens commitment.
     await page.eval(`(() => { const d=document.getElementById('desk-delta');
       d.value='the f26 clarity-loop probe delta'; d.dispatchEvent(new Event('input')); })()`);
+    // O-03: the desk gate — no lens door acts until delta + interrogation output.
+    await page.eval(`_INTERROGATE_STATE.reply = { asked: true, verdict: 'ready', questions: [] }; _deskUpdateLensGate();`);
     await page.eval(`document.querySelector('.desk-door[data-lens="requirements"]').click()`);
     await sleep(3500);
     check('the workflow opened', (await page.eval('_chat.workflowId')) === 'requirements-default');

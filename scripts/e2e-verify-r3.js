@@ -155,6 +155,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
   byId['desk-content'].value = PROSE;
   run('_desk.content = ' + JSON.stringify(PROSE));
   run('_desk.delta = "r3 boundary-submit delta"');   // T-01: required at the desk
+  run('_INTERROGATE_STATE.reply = { asked: true, verdict: "ready", questions: [] };');   // O-03: gate satisfied
   run('_desk.lens = "requirements"');
   // The advisory verdict for THIS input (the media test above left the state
   // on 'media' — classification is per-input, and so must the submit).
