@@ -190,6 +190,8 @@ print(json.dumps(out))
       // T-01: the desk requires the outcome delta before lens commitment.
       await page.eval(`(() => { const d=document.getElementById('desk-delta');
         d.value='the f23 clarity-bar probe delta'; d.dispatchEvent(new Event('input')); })()`);
+      // O-03: the desk gate — no lens door acts until delta + interrogation output.
+      await page.eval(`_INTERROGATE_STATE.reply = { asked: true, verdict: 'ready', questions: [] }; _deskUpdateLensGate();`);
       await page.eval(`document.querySelector('.desk-door[data-lens="${lensKey}"]').click()`);
       await sleep(3500);
       return page.eval(`(() => { const m=_chat.messages.filter(x=>x.codeBlock).slice(-1)[0];
