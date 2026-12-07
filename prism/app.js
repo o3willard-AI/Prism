@@ -88,6 +88,7 @@ function toast(msg, isError = false) {
 const VIEW_TITLES = {
   dashboard: 'Crafting Table',
   knowledge: 'Knowledge Base', workflows: 'Workflows', library: 'Lens Library',
+  ledger: 'Emissions Ledger',
   hypotheses: 'Hypotheses',
   requirements: 'Requirements',
   rationalizations: 'Rationalizations',
@@ -280,6 +281,7 @@ async function renderView(view) {
   try {
     if (view === 'dashboard')    await renderDashboard(area);
     else if (view === 'library')      await renderLensLibrary(area);
+    else if (view === 'ledger')       await renderLedger(area);
     else if (view === 'knowledge')    await renderKnowledge(area);
     else if (view === 'workflows')    await renderWorkflows(area);
     else if (view in LENS_CONFIGS)        await renderLensBrowser(area, view);
@@ -1526,6 +1528,15 @@ async function confirmEmit(relPath, lens, contentId) {
         <span class="emit-door-name">🔗 Chain to next lens</span>
         <span class="emit-door-dest">→ pick from ${nextWorkflows.length} workflow${nextWorkflows.length === 1 ? '' : 's'}, output pre-loaded</span>
       </button>` : '';
+  // T-05: the deep link INTO the ledger — scoped by this lens, rows link
+  // back here. The /ledger route is always serviced, so this door always
+  // renders (F8: it is never dead).
+  const ledgerDoor = `
+      <button class="emit-door" onclick="_ledgerOpen('${lens}')"
+        title="See where this lens's light landed — the read-only ledger over emissions/, decisions/ and archive/">
+        <span class="emit-door-name">📒 View in ledger</span>
+        <span class="emit-door-dest">→ scoped to ${lens} — ledger rows link back to this card</span>
+      </button>`;
 
   panel.innerHTML = `
     <div style="max-width:520px">
@@ -1557,6 +1568,7 @@ async function confirmEmit(relPath, lens, contentId) {
             </div>
             ${sendDoor}
             ${chainDoor}
+            ${ledgerDoor}
           </div>
           ${_emitJudgeLine(relPath)}
         </div>
@@ -1780,6 +1792,133 @@ async function renderLensLibrary(area) {
         <div class="file-list" id="lens-library">${rows}</div>
       </div>
     </div>`;
+}
+
+// ── Emissions Ledger (T-05) ───────────────────────────────────────────────
+// Where the light landed: a READ-ONLY view over emissions/, decisions/ and
+// archive/ — the /ledger route never writes. Rows carry the four things a
+// human scans for (lens, judge, channel, date) and filter by all three.
+//
+// Deep links, both ways (the task's two-way law):
+//   • emission card -> ledger: the card's "View in ledger" door scopes the
+//     ledger by the lens (_ledgerOpen) and highlights its rows;
+//   • ledger row -> back: a row opens the emission file itself (the record
+//     it IS), and its lens chip returns to that lens's working surface —
+//     for filed (archived) entries the note says plainly that the lens has
+//     exited, so there is never a dead door (F8).
+
+let _ledgerFilters = { lens: '', judge: '', channel: '' };
+let _ledgerEntries = [];
+let _ledgerArea = null;
+
+// Emission card -> ledger, scoped by lens (the deep link's first half).
+function _ledgerOpen(lens) {
+  _ledgerFilters = { lens: lens || '', judge: '', channel: '' };
+  gotoView('ledger');
+}
+
+function _ledgerSetFilter(key, value) {
+  _ledgerFilters[key] = value || '';
+  if (_ledgerArea) renderLedger(_ledgerArea);
+}
+
+async function renderLedger(area) {
+  _ledgerArea = area;
+  setTopbarAction(`<button class="btn btn-ghost btn-sm" onclick="gotoView('dashboard')">◈ Crafting Table</button>`);
+
+  let entries = [];
+  try {
+    entries = (await apiGet('/ledger')).entries || [];
+  } catch (e) {
+    area.innerHTML = `<div class="card" style="color:#dc2626">⚠️ ${e.message}</div>`;
+    return;
+  }
+  _ledgerEntries = entries;
+
+  if (!entries.length) {
+    area.innerHTML = `
+      <div class="empty-state">
+        <div class="es-icon">📒</div>
+        <p>No light filed yet. The ledger fills itself as lenses are emitted, sent, or chained — it starts at the Crafting Table.</p>
+        ${_craftingTablePointer('emission')}
+      </div>`;
+    return;
+  }
+
+  const distinct = (key) => [...new Set(entries.map(e => e[key]).filter(Boolean))].sort();
+  const filterSelect = (key, label, values) => `
+    <label style="font-size:11.5px;color:var(--text-secondary);display:flex;flex-direction:column;gap:3px">
+      ${label}
+      <select class="form-select" onchange="_ledgerSetFilter('${key}', this.value)" style="max-width:220px">
+        <option value="">All</option>
+        ${values.map(v => `<option value="${escHtml(v)}"${_ledgerFilters[key] === v ? ' selected' : ''}>${escHtml(v)}</option>`).join('')}
+      </select>
+    </label>`;
+
+  const shown = entries.filter(e =>
+    (!_ledgerFilters.lens    || e.lens === _ledgerFilters.lens) &&
+    (!_ledgerFilters.judge   || e.judge === _ledgerFilters.judge) &&
+    (!_ledgerFilters.channel || e.channel === _ledgerFilters.channel));
+
+  const rows = shown.map(e => {
+    const icon = e.channel === 'filed' ? '⬡' : e.channel === 'decision' ? '🧭' : '⚖️';
+    const hl = _ledgerFilters.lens && e.lens === _ledgerFilters.lens ? ' ledger-row-hl' : '';
+    const judge = e.judge
+      ? `<span style="font-size:12px">⚖ ${escHtml(e.judge)}</span>`
+      : `<span class="ledger-unjudged" title="Nobody judged this — the ledger never invents a judge (F26)">unjudged</span>`;
+    return `
+      <div class="record-row${hl}" id="ledger-row-${escHtml(e.path)}" onclick="_ledgerOpenEntry('${escHtml(e.path)}')">
+        <span class="t-icon">${icon}</span>
+        <div style="flex:1;min-width:0">
+          <div class="rr-title">${escHtml(e.title)}</div>
+          <div class="rr-meta" style="margin-top:4px">${escHtml(e.path)}</div>
+        </div>
+        ${e.lens ? `<span class="badge-status badge-${escHtml(e.lens)}">${escHtml(e.lens)}</span>` : ''}
+        ${judge}
+        <span class="ledger-channel ledger-channel-${escHtml(e.channel)}">${escHtml(e.channel)}</span>
+        <span style="font-size:12px;color:var(--text-secondary)">${escHtml(e.date || '—')}</span>
+      </div>`;
+  }).join('');
+
+  area.innerHTML = `
+    <div class="split-layout">
+      <div class="view-panel">
+        <div style="display:flex;gap:16px;flex-wrap:wrap;margin-bottom:14px;align-items:flex-end">
+          ${filterSelect('lens', 'Lens', distinct('lens'))}
+          ${filterSelect('judge', 'Judge', distinct('judge'))}
+          ${filterSelect('channel', 'Channel', distinct('channel'))}
+          <span style="font-size:12px;color:var(--text-secondary)">${shown.length} of ${entries.length} entries · read-only</span>
+        </div>
+        <div class="file-list" id="ledger-rows">${rows || '<div class="empty-state"><p>No entries match these filters.</p></div>'}</div>
+        <div id="ledger-panel" style="margin-top:16px"></div>
+      </div>
+    </div>`;
+}
+
+// Ledger row -> back (the deep link's second half): open the emission file
+// itself — the record it IS — with a header that links back to the ledger
+// and, when the lens still has a working surface, to that lens's view.
+async function _ledgerOpenEntry(path) {
+  const panel = document.getElementById('ledger-panel');
+  panel.innerHTML = '<div class="loading-block"><div class="spinner"></div></div>';
+  try {
+    await openFile(path, 'ledger-panel');
+    const entry = _ledgerEntries.find(e => e.path === path) || {};
+    const lensBack = entry.lens
+      ? `<button class="btn btn-ghost btn-sm" onclick="gotoView('${escHtml(entry.lens)}')">⬡ ${escHtml(entry.lens)} lens view</button>`
+      : '';
+    const filedNote = entry.channel === 'filed'
+      ? `<span style="font-size:12px;color:var(--text-secondary)">Filed via the emission card — its lens has exited the active workspace; this file IS the emission.</span>`
+      : '';
+    panel.innerHTML = `
+      <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:10px">
+        <button class="btn btn-ghost btn-sm" onclick="renderLedger(_ledgerArea)">← Back to ledger</button>
+        ${lensBack}
+        ${filedNote}
+      </div>` + panel.innerHTML;
+  } catch (e) {
+    panel.innerHTML = `<div class="card" style="color:#dc2626">⚠️ ${e.message}</div>`;
+  }
 }
 
 // ── LensBrowser: one browser for all three thought lenses (R-01) ──────────

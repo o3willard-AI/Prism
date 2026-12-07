@@ -100,13 +100,15 @@ const sleep = (ms) => new Promise(r => setTimeout(r, ms));
     // ── 2. One door ──────────────────────────────────────────────────────
     section('One door');
     const nav = await page.eval('[...document.querySelectorAll("[data-view]")].map(n=>n.dataset.view)');
-    check('sidebar has exactly the four expected views (O-01: one Library item)',
-          nav.length === 4 && ['library','dashboard','workflows','knowledge']
+    check('sidebar has exactly the five expected views (T-05: Ledger added)',
+          nav.length === 5 && ['library','dashboard','workflows','knowledge','ledger']
                 .every(v => nav.includes(v)), nav.join(', '));
     // O-02: target order — Desk (default) -> Lens Library -> Knowledge ->
-    // Workflows, asserted on the REAL DOM order, not just membership.
-    check('sidebar order is Desk -> Lens Library -> Knowledge -> Workflows (O-02)',
-          JSON.stringify(nav) === JSON.stringify(['dashboard','library','knowledge','workflows']),
+    // Workflows, with the T-05 Ledger sitting with the reference surfaces
+    // (after Knowledge, above the Workflows plumbing). Asserted on the REAL
+    // DOM order, not just membership.
+    check('sidebar order is Desk -> Lens Library -> Knowledge -> Ledger -> Workflows (O-02/T-05)',
+          JSON.stringify(nav) === JSON.stringify(['dashboard','library','knowledge','ledger','workflows']),
           nav.join(', '));
     check('the retired Ingest nav item is gone', !nav.includes('ingest'), nav.join(', '));
     check('no hardcoded per-lens nav items remain (O-01)',
@@ -190,7 +192,8 @@ const sleep = (ms) => new Promise(r => setTimeout(r, ms));
       } catch { return false; }
     };
     for (const [v, title] of [['dashboard','Crafting Table'], ['library','Lens Library'],
-                              ['knowledge','Knowledge Base'],  ['workflows','Workflows']]) {
+                              ['knowledge','Knowledge Base'],  ['ledger','Emissions Ledger'],
+                              ['workflows','Workflows']]) {
       check(`?view=${v} resolves to ${title}`, await resolves(v, title));
     }
     await page.goto(API + '/prism/');

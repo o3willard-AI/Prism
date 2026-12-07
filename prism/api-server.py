@@ -235,6 +235,112 @@ def _lens_files(lens: str):
         out.append(f)
     return out
 
+# ── Emissions ledger (T-05) — READ-ONLY over emissions/, decisions/, archive/ ─
+#
+# The vault keeps its light in three folders with no UI surface: emissions/
+# (verdict docs), decisions/ (decision docs) and archive/ (emitted lenses —
+# where T-04's File-it door lands them). The ledger lists them with the four
+# things a human scans for: lens, judge, channel, date. It NEVER writes —
+# the route is GET-only and touches nothing but reads (the suite asserts the
+# three dirs are byte-identical after ledger traffic).
+
+_LEDGER_JUDGE_FALLBACK = re.compile(r"\*\*(?:Judged by|Judge):\*\*\s*(.+)", re.I)
+
+def _ledger_head_fields(text: str) -> dict:
+    return parse_frontmatter("\n".join(text.splitlines()[:25]))
+
+def _ledger_judge(text: str):
+    """WHO judged this (F26) — the canonical **Judged:** marker first, then
+    the plain **Judged by:**/**Judge:** forms. None when nobody did: the
+    ledger says 'unjudged', it never invents a judge."""
+    head = "\n".join(text.splitlines()[:25])
+    m = provenance._JUDGED_RE.search(head)
+    if m:
+        who = m.group("who").strip()
+        if "unjudged" not in m.group("verdict").lower() and who:
+            return who
+    m = _LEDGER_JUDGE_FALLBACK.search(head)
+    if m and m.group(1).strip():
+        return m.group(1).strip()
+    return None
+
+def _ledger_title(text: str, fallback: str) -> str:
+    for line in text.splitlines()[:5]:
+        if line.startswith("# "):
+            return line[2:].strip()
+    return fallback
+
+def _ledger_date(meta: dict, rel: str) -> str:
+    for k in ("date", "created", "last_updated"):
+        if meta.get(k):
+            return str(meta[k])
+    m = re.match(r"(\d{4}-\d{2}-\d{2})", Path(rel).name)
+    return m.group(1) if m else ""
+
+def _ledger_is_noise(name: str) -> bool:
+    return (name.startswith("_") or name == "README.md"
+            or name.endswith("-pause.md") or name.endswith("-chat.md")
+            or name.endswith("-session.json"))
+
+def build_ledger(limit: int = 200) -> list[dict]:
+    entries = []
+    # emissions/ + decisions/: the verdict and decision docs.
+    for folder, kind, channel in (("emissions", "emission", "emitted"),
+                                  ("decisions", "decision", "decision")):
+        d = DATA_ROOT / folder
+        if not d.exists():
+            continue
+        for f in sorted(d.glob("*.md")):
+            if _ledger_is_noise(f.name):
+                continue
+            try:
+                text = f.read_text(encoding="utf-8", errors="replace")
+            except OSError:
+                continue
+            meta = _ledger_head_fields(text)
+            rel = f"{folder}/{f.name}"
+            entries.append({
+                "path": rel,
+                "kind": kind,
+                "channel": channel,
+                "lens": meta.get("lens", ""),
+                "title": _ledger_title(text, f.stem),
+                "judge": _ledger_judge(text),
+                "verdict": meta.get("verdict", "") or meta.get("status", ""),
+                "date": _ledger_date(meta, rel),
+            })
+    # archive/<lens>/…: emitted lenses — T-04's File-it destination. The lens
+    # comes from the PATH (the folder it was filed under), not the file.
+    adir = DATA_ROOT / "archive"
+    if adir.exists():
+        for lens_dir in sorted(adir.iterdir()):
+            if not lens_dir.is_dir():
+                continue
+            for f in sorted(lens_dir.rglob("*.md")):
+                if _ledger_is_noise(f.name):
+                    continue
+                try:
+                    text = f.read_text(encoding="utf-8", errors="replace")
+                except OSError:
+                    continue
+                meta = _ledger_head_fields(text)
+                rel = f.relative_to(DATA_ROOT).as_posix()
+                entries.append({
+                    "path": rel,
+                    "kind": "filed",
+                    "channel": "filed",
+                    "lens": lens_dir.name,
+                    "title": _ledger_title(text, f.stem),
+                    "judge": _ledger_judge(text),
+                    "verdict": meta.get("status", ""),
+                    "date": _ledger_date(meta, rel),
+                })
+    # Newest first; undated entries sink to the bottom of their day, never
+    # fabricated with a fake date.
+    entries.sort(key=lambda e: (e["date"] or "", e["path"]), reverse=True)
+    return entries[:limit]
+
+
 def capability_check(lens: str, path: str | None = None) -> dict:
     """Compare a lens's demand floor against the configured runner's
     capability. With `path`: that one item. Without: the folder's highest
@@ -1608,6 +1714,12 @@ class PrismHandler(http.server.BaseHTTPRequestHandler):
                 return self.send_error_json(400, "lens required")
             rel = (qs.get("path", [""])[0] or "").strip() or None
             self.send_json(200, capability_check(lens, rel))
+
+        elif path == "/ledger":
+            # T-05: the emissions ledger — READ-ONLY over emissions/,
+            # decisions/ and archive/. GET-only by construction: the handler
+            # never writes (the suite asserts the three dirs are untouched).
+            self.send_json(200, {"ok": True, "entries": build_ledger()})
 
         elif path == "/provenance":
             # T-02: the test-light evidence verdict for one lens file, from
