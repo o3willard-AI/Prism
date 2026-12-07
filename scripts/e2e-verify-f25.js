@@ -119,6 +119,9 @@ function post(path_, obj) {
     await page.eval(`(() => { const t=document.getElementById('desk-content');
       t.value='The export feature keeps failing when reports get large. Ops split them by hand.';
       t.dispatchEvent(new Event('input')); })()`);
+    // T-01: the desk requires the outcome delta before lens commitment.
+    await page.eval(`(() => { const d=document.getElementById('desk-delta');
+      d.value='the f25 clarity-loop probe delta'; d.dispatchEvent(new Event('input')); })()`);
     await page.eval(`document.querySelector('.desk-door[data-lens="requirements"]').click()`);
     await sleep(3500);
     check('a requirements workflow started',
