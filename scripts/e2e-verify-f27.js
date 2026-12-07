@@ -171,6 +171,13 @@ section('Every suite actually loads');
 // (execFileSync is already required above, for reading the Python env.)
 for (const f of SCRIPT_FILES) {
   if (f.endsWith('.py')) continue;
+  // F27 itself must be skipped: the regex below matches it, and executing a
+  // copy of the guard makes THAT copy run this same loop — an exponentially
+  // branching family of suite executions (f18/f20/f21/lcm stage real artifacts
+  // into the shared vault) whose killed parents orphan the grandchildren, so
+  // the vault keeps getting written minutes after the run "finished". The copy
+  // is already loaded — it is the process running this loop.
+  if (f === 'e2e-verify-f27.js') continue;
   // F27 itself exits the process, and the loop suites need a live server plus
   // several minutes, so load-check the ones that are safe to import blind.
   if (/^e2e-verify-f(1[2-8]|2[0-4]|27)\.js$/.test(f) || f === 'e2e-verify-lcm.js') {

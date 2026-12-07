@@ -203,6 +203,21 @@ const read = (p) => fs.readFileSync(p, 'utf8');
           `runtime: ${runtime.replace(/\s+/g, ' ').trim().slice(0, 80)}`);
   }
 
+  // ── 5. Sidebar nav (O-01): one Library item, no hardcoded lenses ──────
+  section('Sidebar nav (O-01)');
+  const html = read(path.join(ROOT, 'prism', 'index.html'));
+  const navViews = [...html.matchAll(/data-view="([^"]+)"/g)].map(m => m[1]);
+  check('exactly one Library nav item',
+        navViews.filter(v => v === 'library').length === 1, navViews.join(', '));
+  check('no hardcoded per-lens nav items remain',
+        !navViews.some(v => ['requirements', 'hypotheses', 'rationalizations'].includes(v)),
+        navViews.join(', '));
+  check('the Library item is labelled "Lens Library"',
+        /data-view="library"[\s\S]{0,160}?Lens Library/.test(html));
+  check('the Library badge is fed from /lenses (updateBadges), not static markup',
+        /id="badge-lenses"/.test(html) && /badge-lenses/.test(app)
+        && !/badge-req|badge-hyp|badge-rat/.test(html));
+
   console.log(`\n${pass}/${pass + fail} checks passed`);
   if (fail) { console.log(`${fail} FAILED`); process.exit(1); }
   console.log('F15: agent and workflow docs match the post-processing menu the UI renders.');

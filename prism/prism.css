@@ -273,6 +273,14 @@
   .record-row .rr-title { flex: 1; font-weight: 600; font-size: 14px; }
   .record-row .rr-meta  { font-size: 12px; color: var(--text-secondary); }
 
+  /* ── Lens Library: reserved clarity-bar slot (O-01 / T-07) ──
+     The row geometry is fixed now so T-07 can attach the real bar
+     here without shifting the layout. */
+  .clarity-slot {
+    display: inline-block; min-width: 72px; height: 6px;
+    border: 1px dashed var(--border); border-radius: 3px; flex-shrink: 0;
+  }
+
   /* ── Sweep warning ───────────────────────────────────── */
   .alert {
     display: flex; align-items: center; gap: 10px;

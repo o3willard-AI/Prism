@@ -90,9 +90,7 @@ const check = (n, c, d) => { if (c) { console.log('  PASS ' + n); pass++; }
 
   // 2. the desk lists the queue
   byId['content-area'] = new El('content-area');
-  byId['badge-hyp'] = new El('badge-hyp');
-  byId['badge-req'] = new El('badge-req');
-  byId['badge-rat'] = new El('badge-rat');
+  byId['badge-lenses'] = new El('badge-lenses');
   await run('renderDesk(document.getElementById("content-area"))');
   const html = byId['content-area'].innerHTML;
   check('desk renders an "In the queue" card', /In the queue/.test(html));
