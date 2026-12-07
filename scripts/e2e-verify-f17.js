@@ -67,12 +67,25 @@ const read = (p) => fs.readFileSync(p, 'utf8');
   check('the desk still creates lenses', /deskLensDoor\(/.test(app)
         && /apiPost\(cfg\.endpoint/.test(app));
 
-  // The lens views are for working lenses, not creating them.
-  for (const [view, noun] of [['renderHypotheses', 'hypothesis'],
-                              ['renderRequirements', 'requirement'],
-                              ['renderRationalizations', 'rationalization']]) {
-    check(`${view}() exists`, app.includes(`async function ${view}(`));
+  // The lens views are for working lenses, not creating them. Since R-01
+  // there is ONE parameterized browser (LensBrowser) for all three views,
+  // fed from GET /lenses — the per-lens renderers are gone and must stay
+  // gone (F9: one path, not three). The views themselves still exist and
+  // still route through the shared browser.
+  check('renderLensBrowser() exists', /async function renderLensBrowser\(/.test(app));
+  check('renderView routes lens views through LensBrowser',
+        /view in LENS_CONFIGS[\s\S]{0,80}renderLensBrowser\(area, view\)/.test(app));
+  for (const view of ['hypotheses', 'requirements', 'rationalizations']) {
+    check(`${view} is a LENS_CONFIGS entry the browser renders`,
+          new RegExp(`${view}:\\s*\\{ noun:`).test(app)
+          && app.includes(`view in LENS_CONFIGS`));
+    const cap = view.charAt(0).toUpperCase() + view.slice(1);
+    check(`render${cap}() per-lens renderer stays retired`,
+          !new RegExp(`function render${cap}\\b`).test(app));
   }
+  check('no per-lens panel openers remain (openHyp/Req/RatInPanel)',
+        !/function open(Hyp|Req|Rat)InPanel\b/.test(app));
+  check('the one open-in-panel exists', /async function openLensInPanel\(/.test(app));
   check('lens views point at the Crafting Table', /_craftingTablePointer/.test(app));
 
   // ── 1b. The Ingest page is retired too ─────────────────────────────────

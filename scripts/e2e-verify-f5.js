@@ -65,7 +65,7 @@ const installSpy = (name, fn) => Object.defineProperty(sandbox, name, {
   value: fn, writable: false, configurable: true,
 });
 installSpy('renderView', async v => { sandbox.__lastView = v; });
-installSpy('openReqInPanel', p => { sandbox.__opened = ['requirements', p]; });
+installSpy('openLensInPanel', (lens, p) => { sandbox.__opened = [lens, p]; });
 installSpy('openFile', (p, cid) => { sandbox.__opened = ['openFile', p, cid]; });
 
 vm.createContext(sandbox);
@@ -173,7 +173,7 @@ const EMI = `ingestion/unprocessed/2026-08-24-f5test-${TOKEN}.md`;
   const idx = run(`(() => { const i = _search.results.findIndex(r => r.path === ${JSON.stringify(REQ)}); _search.sel = i; return i; })()`);
   check('requirement hit present in palette results', idx >= 0);
   sandbox.__opened = null;
-  sandbox.openReqInPanel = p => { sandbox.__opened = ['requirements', p]; };
+  sandbox.openLensInPanel = (lens, p) => { sandbox.__opened = [lens, p]; };
   await run(`_searchOpen(${idx})`);
   check('palette closed after open', byId['search-overlay'].style.display === 'none');
   check('gotoView routed to requirements view', sandbox.__lastView === 'requirements');
