@@ -215,6 +215,7 @@ function _searchRenderHits(q) {
         ${r.snippet ? `<div class="sh-snippet">${_searchHighlight(r.snippet, terms)}</div>` : ''}
       </div>
       ${r.status ? `<span class="sh-status badge-status badge-${escHtml(r.status)}">${escHtml(r.status)}</span>` : ''}
+      ${_capChip(r.match, r.demand, r.capability)}
     </div>`;
   }).join('');
 }
@@ -1361,12 +1362,19 @@ async function saveFile(relPath, contentId) {
 
 // ── Continue Workflow ───────────────────────────────────────────────────────
 
-function continueWorkflow(relPath, lensKey, contentId) {
+async function continueWorkflow(relPath, lensKey, contentId) {
   const cfg    = LENS_CONFIGS[lensKey] || {};
   const name   = relPath.split('/').pop().replace('.md','').replace(/-/g,' ');
   const wfName = cfg.defaultWorkflow
     ? cfg.defaultWorkflow.replace(/-/g,' ').replace(/\b\w/g, c => c.toUpperCase())
     : `${cfg.noun || 'Lens'} Workflow`;
+
+  // T-03: warn at invoke time in the UI — a mismatch toast is shown, then
+  // the workflow opens anyway. Warn, never block.
+  try {
+    const cap = await apiGet(`/capability?lens=${encodeURIComponent(lensKey)}&path=${encodeURIComponent(relPath)}`);
+    if (cap.warning) toast('⚠️ ' + cap.warning, true);
+  } catch { /* a missing check must never block the workflow */ }
 
   renderWorkflowChat(document.getElementById('content-area'), {
     title:         wfName,
@@ -1557,6 +1565,10 @@ async function renderLensLibrary(area) {
           <div class="rr-meta" style="margin-top:4px">${items.length} item${items.length === 1 ? '' : 's'}</div>
         </div>
         ${statusBadges}
+        ${_capChip((data.capability || {})[lens]?.match,
+                   (data.capability || {})[lens]?.demand,
+                   (data.capability || {})[lens]?.capability,
+                   (data.capability || {})[lens]?.warning)}
         <span class="clarity-slot" data-lens="${escHtml(lens)}" title="Clarity bar — lands in T-07"></span>
         <span class="badge" style="font-size:11px">Open →</span>
       </div>`;
@@ -1585,6 +1597,18 @@ async function renderLensLibrary(area) {
 
 function _lensRowTitle(name) {
   return name.replace(/^\d{4}-\d{2}-\d{2}-/, '').replace(/-/g, ' ').replace(/\.md$/, '');
+}
+
+// T-03: the MATCH / MISMATCH chip. The verdict is ALWAYS the server's —
+// api-server.py's capability_check() is the one comparison, and /lenses,
+// /search and /capability all render from it. No verdict means "not
+// comparable" (no floor declared, or no claiming runner with a declared
+// capability): no chip is the honest state, never a faked match.
+function _capChip(match, demand, capability, warning) {
+  if (match !== 'match' && match !== 'mismatch') return '';
+  const ok = match === 'match';
+  const tip = warning || `Lens demands ${demand || '—'}; runner declares ${capability || '—'}.`;
+  return `<span class="cap-chip ${ok ? 'cap-match' : 'cap-mismatch'}" title="${escHtml(tip)}">${match.toUpperCase()}</span>`;
 }
 
 function _lensPriorityBadge(priority) {
@@ -1630,6 +1654,7 @@ async function renderLensBrowser(area, lens) {
               </div>
               <span class="badge-status badge-${escHtml(it.status)}">${escHtml(it.status)}</span>
               ${it.priority ? _lensPriorityBadge(it.priority) : ''}
+              ${_capChip(it.match, it.demand, it.capability)}
               ${it.confidence ? `<span style="font-size:12px;color:var(--text-secondary)">conf: ${escHtml(String(it.confidence))}</span>` : ''}
               ${lens === 'rationalizations' && it.date ? `<span class="rr-meta">${escHtml(it.date)}</span>` : ''}
             </div>`).join('')}
@@ -1650,15 +1675,27 @@ async function openLensInPanel(lens, path) {
   const panel = document.getElementById(contentId);
   panel.innerHTML = '<div class="loading-block"><div class="spinner"></div></div>';
   try {
-    const { content } = await apiGet(`/file?path=${encodeURIComponent(path)}`);
+    const [{ content }, cap] = await Promise.all([
+      apiGet(`/file?path=${encodeURIComponent(path)}`),
+      // T-03: warn at pick time — the same capability_check() verdict the
+      // chips render from. A mismatch is information, not a gate: the panel
+      // opens either way.
+      apiGet(`/capability?lens=${encodeURIComponent(lens)}&path=${encodeURIComponent(path)}`).catch(() => ({})),
+    ]);
     const meta  = parseMarkdownMeta(content);
     const name  = _lensRowTitle(path.split('/').pop());
     const status = meta.status || 'draft';
     const priority = meta.priority || '';
 
+    const capBanner = cap.warning ? `
+          <div class="cap-banner" role="status">
+            ⚠️ <strong>Capability mismatch.</strong> ${escHtml(cap.warning)}
+          </div>` : '';
+
     panel.innerHTML = `
       <div style="max-width:600px;margin-top:8px">
         <div class="card" style="padding:16px 20px">
+          ${capBanner}
           <!-- Row 1: title + badges -->
           <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:10px">
             <div style="font-size:15px;font-weight:700;flex:1;min-width:0">${escHtml(name)}</div>
@@ -2136,7 +2173,12 @@ async function _stageSendToAgent(idx, agentPath) {
     const r = await apiPost('/agent-invoke', {
       agent: agentPath,
       prompt: msg.codeBlock,
+      // T-03: name the lens this call serves so the server can warn (never
+      // block) when the runner's declared capability is below the lens's
+      // demand floor. The warning rides back on the response AND the ledger.
+      lens: _chat.lensKey || '',
     });
+    if (r.warning) toast('⚠️ ' + r.warning, true);
     // The reply lands as a normal agent message. Prism treats an integrated
     // agent exactly as it always treated a pasted one — same thread, same
     // verification, same downstream steps. Integration changes WHERE the work

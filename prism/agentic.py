@@ -57,6 +57,12 @@ _ALLOWED_FIELDS = {
     "title", "category", "owner", "status", "last_updated", "description",
     "kind", "endpoint", "model", "auth_env", "auth_header", "auth_prefix",
     "lenses", "system_prompt", "notes",
+    # T-03: what this runner can actually handle, on the lenscraft
+    # 02-intelligence-rating scale (L1-L4). Declared per config, never
+    # inferred from the model name — qwen3.8, inkling2-mini and everything
+    # else state an honest floor, and the comparison (api-server.py's
+    # capability_check) is the one place that reads it.
+    "capability",
 }
 
 # Names that must never be written to a config, however they arrive.
@@ -208,6 +214,7 @@ def load_config(rel_path: str) -> dict:
         "auth_header": meta.get("auth_header", "Authorization"),
         "auth_prefix": meta.get("auth_prefix", "Bearer "),
         "lenses": [s.strip() for s in (meta.get("lenses", "") or "").split(",") if s.strip()],
+        "capability": (meta.get("capability", "") or "").strip(),
         "system_prompt": meta.get("system_prompt", ""),
         "body": body,
         # Reported, never persisted.
@@ -233,6 +240,7 @@ def list_configs() -> list[dict]:
                 "path": rel, "name": cfg["name"], "title": cfg["title"],
                 "description": cfg["description"], "status": cfg["status"],
                 "kind": cfg["kind"], "model": cfg["model"],
+                "capability": cfg.get("capability", ""),
                 "lenses": cfg["lenses"], "configured": True,
                 "has_key": cfg["has_key"], "key_env": cfg["key_env"],
                 "error": None,
@@ -241,7 +249,7 @@ def list_configs() -> list[dict]:
             out.append({
                 "path": rel, "name": p.stem, "title": p.stem,
                 "description": "", "status": "invalid", "kind": "",
-                "model": "", "lenses": [], "configured": False,
+                "model": "", "capability": "", "lenses": [], "configured": False,
                 "has_key": False, "key_env": "",
                 "error": str(exc),
             })

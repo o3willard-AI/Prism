@@ -168,6 +168,111 @@ def parse_frontmatter(content: str) -> dict:
 LENS_FOLDERS = ["requirements", "hypotheses", "rationalizations"]
 
 
+# ── Capability match (T-03) ────────────────────────────────────────────────
+# A lens's front matter declares the cognitive demand floor it carries
+# (lenscraft/02-intelligence-rating.md: "**Minimum agent:** L3 · ~30B
+# parameters"). An agent config declares what its runner can handle
+# ("**Capability:** L3"). The comparison lives HERE — one function — so
+# /lenses, /search, /capability and /agent-invoke can never disagree with
+# each other (F9). Nothing is inferred from model names: qwen3.8,
+# inkling2-mini and every other runner state an honest floor, and an
+# undeclared floor or capability yields "not comparable" — never a faked
+# match.
+
+_DEMAND_FIELD = "minimum_agent"   # **Minimum agent:** — the lens side
+
+def _level(raw) -> str | None:
+    """First L1-L4 token in a free-text value, normalised, or None."""
+    m = re.search(r"\bL([1-4])\b", str(raw or ""), re.I)
+    return "L" + m.group(1) if m else None
+
+def _demand_of(meta) -> str | None:
+    return _level(meta.get(_DEMAND_FIELD, ""))
+
+def _capability_of(cfg) -> str | None:
+    return _level(cfg.get("capability", ""))
+
+def _active_claimants(lens: str) -> list[dict]:
+    """Active agent configs that claim this lens. A config may claim the
+    lens folder ('requirements') or its default workflow ('requirements-
+    default') — both are honest ways to say 'I serve this lens'."""
+    try:
+        configs = agentic.list_configs()
+    except Exception:
+        return []
+    wanted = {lens, lens + "-default"}
+    return [c for c in configs
+            if c.get("status") == "active" and wanted & set(c.get("lenses") or [])]
+
+def _best_claimant(lens: str):
+    """The claiming runner with the highest declared capability, or (None,
+    None) when no active claimant declares one."""
+    best = (None, None)
+    for c in _active_claimants(lens):
+        cap = _capability_of(c)
+        if cap and (best[1] is None or int(cap[1]) > int(best[1][1])):
+            best = (c["name"], cap)
+    return best
+
+def _verdict(demand: str | None, capability: str | None):
+    """'match' | 'mismatch' | None. None is the honest state: floor not
+    declared, runner capability not declared, or no claiming runner."""
+    if not demand or not capability:
+        return None
+    return "match" if int(capability[1]) >= int(demand[1]) else "mismatch"
+
+def _lens_files(lens: str):
+    """The lens folder's real items — the same walk list_lenses uses."""
+    folder = DATA_ROOT / lens
+    if not folder.exists():
+        return []
+    out = []
+    for f in sorted(folder.glob("*.md")):
+        name = f.name
+        if name.startswith("_") or name.endswith("-pause.md") or name.endswith("-chat.md"):
+            continue
+        out.append(f)
+    return out
+
+def capability_check(lens: str, path: str | None = None) -> dict:
+    """Compare a lens's demand floor against the configured runner's
+    capability. With `path`: that one item. Without: the folder's highest
+    demanded floor (the honest worst case a runner would face here)."""
+    demand, floor_raw = None, ""
+    if path:
+        p = safe_path(path)
+        if p is not None and p.is_file():
+            try:
+                meta = parse_frontmatter(p.read_text(encoding="utf-8"))
+            except OSError:
+                meta = {}
+            demand = _demand_of(meta)
+            floor_raw = meta.get(_DEMAND_FIELD, "")
+    else:
+        for f in _lens_files(lens):
+            try:
+                meta = parse_frontmatter(f.read_text(encoding="utf-8"))
+            except OSError:
+                continue
+            d = _demand_of(meta)
+            if d and (demand is None or int(d[1]) > int(demand[1])):
+                demand, floor_raw = d, meta.get(_DEMAND_FIELD, "")
+
+    runner = capability = None
+    match = warning = None
+    if demand:
+        runner, capability = _best_claimant(lens)
+        match = _verdict(demand, capability)
+        if match == "mismatch":
+            warning = (
+                f"This lens demands {demand} ({floor_raw or 'floor'}); the best "
+                f"configured runner ({runner}) declares {capability}. Output may "
+                "fall short of what the lens needs — you can still continue."
+            )
+    return {"lens": lens, "path": path, "demand": demand, "runner": runner,
+            "capability": capability, "match": match, "warning": warning}
+
+
 def list_lenses() -> dict:
     """One consolidated view of every thought lens: items, statuses, paused
     sessions, and the counts the sidebar badges show."""
@@ -214,7 +319,17 @@ def list_lenses() -> dict:
                     "confidence": meta.get("confidence", ""),
                     "context":    meta.get("context", ""),
                     "date":       meta.get("date", ""),
+                    # T-03: the lens's declared demand floor and how it sits
+                    # against the best claiming runner's declared capability.
+                    "demand":     _demand_of(meta),
                 })
+        # T-03: per-item match, computed against ONE best-claimant lookup
+        # per lens (not one config scan per row).
+        runner, cap = _best_claimant(lens)
+        for it in items:
+            it["runner"] = runner if it["demand"] else None
+            it["capability"] = cap if it["demand"] else None
+            it["match"] = _verdict(it["demand"], cap)
         lenses[lens] = items
         counts[lens] = lens_counts
 
@@ -227,7 +342,12 @@ def list_lenses() -> dict:
         "requirements":    counts.get("requirements", {}).get("review", 0),
         "rationalizations": counts.get("rationalizations", {}).get("draft", 0),
     }
-    return {"lenses": lenses, "paused": paused, "counts": counts, "badges": badges}
+    # T-03: folder-level capability state for the Lens Library rows — the
+    # same capability_check() the /capability route and /agent-invoke warn
+    # with, so the chip, the warning and the ledger can never disagree.
+    capability = {lens: capability_check(lens) for lens in LENS_FOLDERS}
+    return {"lenses": lenses, "paused": paused, "counts": counts,
+            "badges": badges, "capability": capability}
 
 
 # ── Paste-back verification (F2) ─────────────────────────────────────────────
@@ -701,14 +821,25 @@ def search_vault(q: str, scope: str | None = None, limit: int = 30) -> dict:
         if not matched_all:
             continue
         meta = parse_frontmatter(text)
-        results.append({
+        hit = {
             "name": name[:-3],
             "path": rel,
             "folder": top,
             "status": meta.get("status") or None,
             "score": score,
             "snippet": _search_snippet(text, terms),
-        })
+        }
+        # T-03: lens hits carry the chip data — the demand floor and the
+        # verdict against the best claiming runner, from the SAME helpers
+        # the library rows use (one comparison, one truth).
+        if top in LENS_FOLDERS:
+            hit["demand"] = _demand_of(meta)
+            if hit["demand"]:
+                _rn, _cap = _best_claimant(top)
+                hit["runner"] = _rn
+                hit["capability"] = _cap
+                hit["match"] = _verdict(hit["demand"], _cap)
+        results.append(hit)
     results.sort(key=lambda r: (-r["score"], r["path"]))
     return {"query": q, "results": results[:limit], "count": len(results)}
 
@@ -1178,6 +1309,17 @@ class PrismHandler(http.server.BaseHTTPRequestHandler):
         except agentic.AgentConfigError as exc:
             return self.send_error_json(400, str(exc))
 
+        # T-03: warn, never block. When the caller names the lens this call
+        # serves, compare its demand floor against this runner's declared
+        # capability. A mismatch is information, not a gate: the human asked
+        # for the call, the call proceeds, and the warning travels with the
+        # response AND the ledger entry so the record shows it was known.
+        cap_warn = None
+        lens_arg = (body.get("lens") or "").strip()
+        if lens_arg:
+            chk = capability_check(lens_arg)
+            cap_warn = chk.get("warning")
+
         # Record the attempt BEFORE calling, so an interrupted call is still
         # visible in the ledger.
         date_str = datetime.now(timezone.utc).strftime("%Y-%m-%d")
@@ -1189,6 +1331,7 @@ class PrismHandler(http.server.BaseHTTPRequestHandler):
 **Agent:** {cfg['name']}
 **Started:** {started}
 **Status:** in progress
+{f'**Capability warning:** {cap_warn}' if cap_warn else ''}
 
 ---
 
@@ -1199,7 +1342,13 @@ class PrismHandler(http.server.BaseHTTPRequestHandler):
             result = agentic.invoke(cfg, prompt)
         except agentic.AgentConfigError as exc:
             # 502: Prism reached the endpoint and it refused or failed. The
-            # message is the human's next action.
+            # message is the human's next action. A capability warning still
+            # travels with the failure — it was known before the call went
+            # out, and the ledger already says so.
+            if cap_warn:
+                return self.send_json(502, {"ok": False, "error": str(exc),
+                                            "warning": cap_warn,
+                                            "log_path": log_rel})
             return self.send_error_json(502, str(exc))
 
         # Close the ledger entry with what came back.
@@ -1224,6 +1373,7 @@ class PrismHandler(http.server.BaseHTTPRequestHandler):
             "request_id": result["request_id"],
             "usage": result["usage"],
             "log_path": log_rel,
+            **({"warning": cap_warn} if cap_warn else {}),
         })
 
     def handle_interrogate(self):
@@ -1397,6 +1547,16 @@ class PrismHandler(http.server.BaseHTTPRequestHandler):
             # `has_key` reports whether the named env var is set WITHOUT ever
             # returning its value — the key itself never leaves the server.
             self.send_json(200, {"ok": True, "agents": agentic.list_configs()})
+
+        elif path == "/capability":
+            # T-03: the lens demand floor vs the configured runner's declared
+            # capability. Read-only; the one comparison lives in
+            # capability_check() so every surface renders the same verdict.
+            lens = (qs.get("lens", [""])[0] or "").strip()
+            if not lens:
+                return self.send_error_json(400, "lens required")
+            rel = (qs.get("path", [""])[0] or "").strip() or None
+            self.send_json(200, capability_check(lens, rel))
 
         elif path == "/tree":
             self.send_json(200, build_tree(DATA_ROOT, DATA_ROOT))
