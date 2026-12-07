@@ -219,8 +219,8 @@ const read = (p) => fs.readFileSync(p, 'utf8');
         && !/badge-req|badge-hyp|badge-rat/.test(html));
   // O-02: target order — Desk (default) -> Lens Library -> Knowledge ->
   // Workflows. Humans re-enter the desk constantly; workflows are plumbing.
-  check('nav order is Desk -> Lens Library -> Knowledge -> Workflows (O-02)',
-        navViews.join(',') === 'dashboard,library,knowledge,workflows', navViews.join(', '));
+  check('nav order is Desk -> Lens Library -> Knowledge -> Ledger -> Workflows (O-02/T-05)',
+        navViews.join(',') === 'dashboard,library,knowledge,ledger,workflows', navViews.join(', '));
   check('the desk is the default view (first nav item, marked active)',
         navViews[0] === 'dashboard'
         && /<div class="nav-item active" data-view="dashboard"/.test(html));
