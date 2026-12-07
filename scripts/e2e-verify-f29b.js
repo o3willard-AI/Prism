@@ -7,7 +7,7 @@
 // One definition of the environment, shared by every suite. F27 fails the
 // build if a suite re-derives any of it — and caught both of the ways this
 // file got it wrong the first time.
-const { launch } = require('./lib/cdp.js');
+const { launch, findChrome } = require('./lib/cdp.js');
 const fs = require('node:fs');
 const path = require('node:path');
 const sleep = ms => new Promise(r => setTimeout(r, ms));
@@ -34,7 +34,19 @@ const rows = (page) => page.eval(
   'document.querySelectorAll(".desk-queue-list .desk-continue-row").length');
 
 (async () => {
-  const b = await launch();
+  // Browser suite: no Chrome means "could not run", not "failed" (exit 3), the
+  // same contract f19 uses. launch() throws when no browser is found; without
+  // this guard that surfaces as exit 1 (a product red) on a Chrome-less host.
+  let b;
+  try {
+    console.log('chrome: ' + findChrome());
+    b = await launch();
+  } catch (e) {
+    console.error('\nCHROME UNAVAILABLE: ' + e.message);
+    console.error('This suite needs a browser. Install one with:');
+    console.error('  npx playwright install chromium      # or set PRISM_CHROME');
+    process.exit(3);        // distinct: "could not run", not "failed"
+  }
   const page = await b.newPage();
   await page.ready();
   try {
