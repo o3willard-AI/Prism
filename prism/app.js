@@ -1480,7 +1480,7 @@ async function deleteThought(relPath, lensKey) {
 
 
 
-function confirmEmit(relPath, lens, contentId) {
+async function confirmEmit(relPath, lens, contentId) {
   const lensLabels = {
     hypotheses:      { noun: 'Hypothesis',     seed: 'Epiphany' },
     requirements:    { noun: 'Requirement',    seed: 'Genesis'  },
@@ -1489,6 +1489,43 @@ function confirmEmit(relPath, lens, contentId) {
   const cfg   = lensLabels[lens] || { noun: 'Item', seed: '' };
   const name  = relPath.split('/').pop().replace('.md','').replace(/^\d{4}-\d{2}-\d{2}-/,'').replace(/-/g,' ');
   const panel = document.getElementById(contentId);
+
+  // T-04 (Component 7 — where the light lands next): the output-handling
+  // row. Doors render ONLY when the backend services them (F8): the Send-to-
+  // agent door needs an active, keyed agent from /agent-configs; the Chain
+  // door needs at least one other workflow from /workflows. File it is the
+  // default focal point (05-delivery-channels) and IS the Confirm action —
+  // no separate handler, no dead door.
+  let usableAgents = [];
+  try {
+    const ac = await apiGet('/agent-configs');
+    usableAgents = (ac.agents || []).filter(a => a.status === 'active' && a.has_key && !a.error);
+  } catch { /* not serviced -> door not offered */ }
+  let nextWorkflows = [];
+  try {
+    const wfs = await apiGet('/workflows');
+    const current = (LENS_CONFIGS[lens] || {}).defaultWorkflow;
+    nextWorkflows = (wfs || []).filter(w => w.id !== current);
+  } catch { /* not serviced -> door not offered */ }
+
+  // The concrete File-it destination, computed the way /emit computes it:
+  // the filename as-is when it starts with a date, else date-prefixed.
+  const stem = relPath.split('/').pop().replace(/\.md$/, '');
+  const emissionName = /^\d{4}-\d{2}-\d{2}/.test(stem)
+    ? stem : `${new Date().toISOString().slice(0, 10)}-${stem}`;
+
+  const sendDoor = usableAgents.length ? `
+      <button class="emit-door" onclick="_emitSendToAgent('${relPath}','${lens}','${contentId}')"
+        title="File the output as a prepared prompt, then hand it to the configured agent (channel 2 — filesystem handoff)">
+        <span class="emit-door-name">🤖 Send to agent</span>
+        <span class="emit-door-dest">→ ${escHtml(usableAgents[0].title)} — filed as a prompt first</span>
+      </button>` : '';
+  const chainDoor = nextWorkflows.length ? `
+      <button class="emit-door" onclick="_emitChainNext('${relPath}','${lens}','${contentId}')"
+        title="Hand this output to the next lens — the queued next step (GN-009)">
+        <span class="emit-door-name">🔗 Chain to next lens</span>
+        <span class="emit-door-dest">→ pick from ${nextWorkflows.length} workflow${nextWorkflows.length === 1 ? '' : 's'}, output pre-loaded</span>
+      </button>` : '';
 
   panel.innerHTML = `
     <div style="max-width:520px">
@@ -1508,16 +1545,129 @@ function confirmEmit(relPath, lens, contentId) {
           <textarea class="form-textarea" id="emit-note" style="min-height:80px"
             placeholder="e.g. Converted to Jira epic PROD-142 · Sent to eng lead for review · Informed Q3 roadmap decision"></textarea>
         </div>
+
+        <!-- T-04: the output-handling row (Component 7) — where the light
+             lands next, with each door's concrete destination. -->
+        <div class="emit-handling">
+          <div class="form-label" style="font-size:12.5px">Where the light lands next</div>
+          <div class="emit-door-row">
+            <div class="emit-door emit-door-default">
+              <span class="emit-door-name">📁 File it <span class="emit-default-tag">default</span></span>
+              <span class="emit-door-dest">→ archive/${lens}/${emissionName}/ — the focal point (05-delivery-channels)</span>
+            </div>
+            ${sendDoor}
+            ${chainDoor}
+          </div>
+          ${_emitJudgeLine(relPath)}
+        </div>
+
         <div style="display:flex;gap:10px">
           <button class="btn btn-ghost" onclick="openFile('${relPath}','${contentId}')">Cancel</button>
           <button class="btn btn-sm" style="background:#15803d;color:#fff;padding:7px 16px;font-size:13px"
-            onclick="emitAndArchive('${relPath}','${lens}','${contentId}')">⬡ Confirm Emit &amp; Archive</button>
+            title="Files it — the default door"
+            onclick="emitAndArchive('${relPath}','${lens}','${contentId}')">⬡ File it — Emit &amp; Archive</button>
         </div>
       </div>
     </div>`;
 }
 
-async function emitAndArchive(relPath, lens, contentId) {
+// T-04: WHO judged this output (F26) — shown on the emission card when a
+// judgment is on record for it. Unjudged is stated honestly; it is never a
+// pass and never a fabricated judge.
+function _emitJudgeLine(relPath) {
+  const v = (_chat && _chat.artifactPath === relPath && _chat.messages)
+    ? [..._chat.messages].reverse().find(m => m.verify) : null;
+  const res = v && v.verify ? v.verify.judgment : null;
+  if (!res) {
+    return `<div class="emit-judge emit-judge-none">⚖ No judgment on record for this output — nobody judged it. Unjudged is honest; it is never a pass.</div>`;
+  }
+  const j = res.judgment || {};
+  const who = j.agent_title || j.agent || 'the agent';
+  const lbl = { at_threshold: 'at threshold', below_threshold: 'below threshold', uncertain: 'uncertain' }[res.verdict] || res.verdict || 'judged';
+  return `<div class="emit-judge">⚖ Judged by <strong>${escHtml(who)}</strong> — ${escHtml(lbl)}${res.threshold ? ` (${escHtml(String(res.threshold))}% bar)` : ''}.</div>`;
+}
+
+// T-04 door: Send to agent. Channel 2 (filesystem handoff —
+// 05-delivery-channels): the output is filed as a prepared prompt FIRST
+// (/prompt — the handoff becomes provable), named for the configured agent.
+// The agent list is the backend's own; the door only rendered because
+// /agent-configs serviced one (F8), and it re-checks at click time.
+async function _emitSendToAgent(relPath, lens, contentId) {
+  try {
+    const ac = await apiGet('/agent-configs');
+    const usable = (ac.agents || []).filter(a => a.status === 'active' && a.has_key && !a.error);
+    if (!usable.length) {
+      toast('No agent is configured any more — the door is not offered.', true);
+      await confirmEmit(relPath, lens, contentId);
+      return;
+    }
+    const agent = usable[0];
+    const { content } = await apiGet(`/file?path=${encodeURIComponent(relPath)}`);
+    const r = await apiPost('/prompt', {
+      prompt: content,
+      lens:   lens,
+      step:   'emission',
+      title:  relPath.split('/').pop().replace(/\.md$/, ''),
+    });
+    toast(`✅ ${agent.title} — output filed for it at vault/${r.path}`);
+  } catch (e) { toast(e.message, true); }
+}
+
+// T-04 door: Chain to next lens — the queued next step (GN-009: the machine
+// prepares, the human steers). The picker lists the concrete next lenses
+// from /workflows (the same list Option C uses); a pick files the handoff
+// prompt (/prompt) and launches that workflow with the output pre-loaded.
+async function _emitChainNext(relPath, lens, contentId) {
+  try {
+    const wfs = await apiGet('/workflows');
+    const current = (LENS_CONFIGS[lens] || {}).defaultWorkflow;
+    const others = (wfs || []).filter(w => w.id !== current);
+    if (!others.length) { toast('No other workflows to chain to.', true); return; }
+    const panel = document.getElementById(contentId);
+    panel.innerHTML = `
+      <div style="max-width:560px">
+        <div class="card">
+          <h3 style="font-size:16px;font-weight:700;margin-bottom:6px">Chain to next lens</h3>
+          <p style="font-size:13.5px;color:var(--text-secondary);margin-bottom:16px">
+            This output will be pre-loaded as the input to whichever you pick —
+            and the handoff is filed as a prompt first, so it is provable.
+          </p>
+          ${others.map(w => `
+            <button class="desk-door" data-wf="${escHtml(w.id)}"
+              onclick="_emitChainSend('${relPath}','${lens}','${contentId}','${escHtml(w.id)}')"
+              style="flex-direction:column;align-items:flex-start;gap:2px;width:100%;text-align:left;margin-bottom:8px">
+              <span style="font-weight:600">${escHtml(w.name)}</span>
+              <span style="font-size:11.5px;color:var(--text-secondary);font-weight:400">${escHtml(w.description || '')}</span>
+            </button>`).join('')}
+          <button class="btn btn-ghost btn-sm" onclick="confirmEmit('${relPath}','${lens}','${contentId}')"
+            style="margin-top:8px">← Back to the emission card</button>
+        </div>
+      </div>`;
+  } catch (e) { toast(e.message, true); }
+}
+
+async function _emitChainSend(relPath, lens, contentId, workflowId) {
+  try {
+    const { content } = await apiGet(`/file?path=${encodeURIComponent(relPath)}`);
+    const r = await apiPost('/prompt', {
+      prompt: content,
+      lens:   workflowId,
+      step:   'chain',
+      title:  relPath.split('/').pop().replace(/\.md$/, ''),
+    });
+    toast(`🔗 Handoff filed at vault/${r.path} — chaining to ${workflowId}`);
+    const cfg = LENS_CONFIGS[lens] || {};
+    renderWorkflowChat(document.getElementById('content-area'), {
+      title:         cfg.noun ? cfg.noun + ' Workflow' : 'Workflow',
+      workflowId:    workflowId,
+      lensKey:       lens,
+      artifactPath:  relPath,
+      artifactTitle: relPath.split('/').pop().replace('.md','').replace(/^\d{4}-\d{2}-\d{2}-/,'').replace(/-/g,' '),
+      subAssets:     [],
+      agentGreeting: `Chaining this output to the **${workflowId}** workflow. Loading the input…`,
+    });
+  } catch (e) { toast(e.message, true); }
+}async function emitAndArchive(relPath, lens, contentId) {
   const note = document.getElementById('emit-note')?.value.trim() || '';
   const btn  = document.querySelector('[onclick*="emitAndArchive"]');
   if (btn) { btn.textContent = 'Archiving…'; btn.disabled = true; }
