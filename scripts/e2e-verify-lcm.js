@@ -98,6 +98,7 @@ const PROSE = `so basically the ${TOKEN} export feature keeps failing whenever t
   byId['desk-content'].value = PROSE;
   run('_desk.content = ' + JSON.stringify(PROSE));
   run('_desk.delta = "lcm desk-pipeline delta"');   // T-01: required at the desk
+  run('_INTERROGATE_STATE.reply = { asked: true, verdict: "ready", questions: [] };');   // O-03: gate satisfied
   run("deskLensDoor('requirements')");
   await sleep(2500);
   const chatCfg = sandbox.__chatCfg;

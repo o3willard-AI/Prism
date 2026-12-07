@@ -315,7 +315,7 @@ const QUEUE_PAGE = _deskQueue.per;
 // Renamed from "Front Door" 25 Aug 2026: it sits under Workflows, below
 // Thought Lenses — users use lenses far more often than they craft them.
 
-let _desk = { content: '', type: 'unordered', lens: null, fileLoaded: null, delta: '' };
+let _desk = { content: '', type: 'unordered', lens: null, fileLoaded: null, delta: '', unratified: false };
 
 async function renderDashboard(area) {
   await renderDesk(area);
@@ -435,12 +435,16 @@ async function renderDesk(area) {
   // old "Requirement → developer-ready PRD" read as a tool the thought gets
   // pushed through, which is the framing that made this feel like a dispatcher
   // rather than a workbench.
+  // O-03: the doors are RENDERED locked until the gate opens (delta named AND
+  // interrogation output exists). A locked door still renders — hidden doors
+  // would leave the human with no idea the step exists — but it does not act.
+  const gateLocked = _deskGateLocked();
   const lensDoors = [
     { key: 'requirements',     icon: '📋', label: 'Requirement',     hint: 'something to build' },
     { key: 'hypotheses',       icon: '🔬', label: 'Hypothesis',      hint: 'a belief worth testing' },
     { key: 'rationalizations', icon: '🧩', label: 'Rationalization', hint: 'why it went that way' },
   ].map(d => `
-    <button class="desk-door" data-lens="${d.key}" onclick="deskLensDoor('${d.key}')"
+    <button class="desk-door${gateLocked ? ' desk-door-locked' : ''}" data-lens="${d.key}" onclick="deskLensDoor('${d.key}')"${gateLocked ? ' disabled' : ''}
       style="flex-direction:column;align-items:flex-start;gap:2px;min-width:170px;text-align:left">
       <span style="font-weight:600">${d.icon} ${d.label}</span>
       <span style="font-size:11.5px;color:var(--text-secondary);font-weight:400">${d.hint}</span>
@@ -529,7 +533,7 @@ async function renderDesk(area) {
           </label>
           <input type="text" class="form-input" id="desk-delta" style="width:100%;margin-top:6px"
             placeholder="e.g. The team can decide X without waiting on Y…"
-            value="${escHtml(_desk.delta || '')}" oninput="_desk.delta = this.value">
+            value="${escHtml(_desk.delta || '')}" oninput="_desk.delta = this.value; _deskUpdateLensGate()">
           <div style="font-size:11.5px;color:var(--text-secondary);margin-top:5px">
             Required before a lens is committed. It becomes the Checkpoint-A
             ratification object, the measurable at test-light time, and the
@@ -537,14 +541,13 @@ async function renderDesk(area) {
           </div>
         </div>
 
-        <div class="form-label" style="margin-top:18px;margin-bottom:8px">Route it through a lens:</div>
-        <div class="desk-doors" id="desk-doors">${lensDoors}</div>
-        ${thresholdPanel}
-
         <!-- F31: the agent asks before a lens is chosen. Deliberately ABOVE the
              lens doors and styled as a peer, not a footnote: picking a lens
              without knowing what you are building is how you end up with a
-             well-shaped artifact that answers the wrong question. -->
+             well-shaped artifact that answers the wrong question.
+             O-03: the desk step order is arrival shape -> outcome delta ->
+             interrogation -> lens commitment -> doors, so the interrogation
+             block physically precedes the doors it gates. -->
         <div style="margin-top:14px;padding-top:14px;border-top:1px solid var(--border)">
           <button class="desk-door" id="desk-interrogate-btn"
             onclick="deskInterrogate()"
@@ -557,6 +560,20 @@ async function renderDesk(area) {
           </div>
           <div id="desk-interrogate-out"></div>
         </div>
+
+        <div class="form-label" style="margin-top:18px;margin-bottom:8px">Route it through a lens:</div>
+        <div class="desk-doors" id="desk-doors">${lensDoors}</div>
+        <!-- O-03: the gate. The doors above stay locked until the interrogation
+             output AND the delta both exist; this note says why, and the
+             override below is the ONLY bypass — anything it opens is logged on
+             the lens as unratified. -->
+        <div id="desk-gate-note" style="font-size:12px;color:#b45309;margin-top:8px;${gateLocked ? '' : 'display:none'}">${gateLocked ? escHtml(_deskGateReason()) : ''}</div>
+        <button class="btn btn-ghost btn-sm" id="desk-override-btn" onclick="deskOverridePick()"
+          style="display:${gateLocked ? 'inline-block' : 'none'};margin-top:8px"
+          title="The only way past the gate — the lens will be marked unratified">
+          🙋 I'm sure — pick for me
+        </button>
+        ${thresholdPanel}
 
         <div style="margin-top:14px;padding-top:12px;border-top:1px solid var(--border)">
           <button class="btn btn-ghost btn-sm" onclick="deskStageOnly()"
@@ -647,8 +664,59 @@ async function deskUploadDocument(file) {
   }
 }
 
+// ── O-03: the desk step order is ENFORCED, not just laid out ────────────
+// Order: arrival shape -> outcome delta (T-01) -> interrogation (F31) ->
+// lens commitment -> doors. No lens-choice affordance is enabled until the
+// interrogation output AND the delta both exist. The override door is the
+// ONLY bypass past the gate, and anything it opens is logged unratified on
+// the lens (the creation endpoints persist the mark).
+function _deskGateUnlocked() {
+  if (_desk.unratified) return true;                       // the only bypass
+  if (!(_desk.delta || '').trim()) return false;
+  const r = _INTERROGATE_STATE.reply;
+  return !!(r && r.asked !== false);                       // output exists
+}
+function _deskGateReason() {
+  if (_desk.unratified) return null;
+  const missing = [];
+  if (!(_desk.delta || '').trim()) missing.push('the outcome delta');
+  const r = _INTERROGATE_STATE.reply;
+  if (!(r && r.asked !== false)) missing.push('the interrogation output');
+  if (!missing.length) return null;
+  return 'The lens doors stay locked until ' + missing.join(' and ') +
+    ' exist — or use the override, which marks the lens unratified.';
+}
+function _deskGateLocked() { return _deskGateReason() !== null; }
+function _deskUpdateLensGate() {
+  const locked = _deskGateLocked();
+  document.querySelectorAll('.desk-doors .desk-door[data-lens]').forEach(b => {
+    b.disabled = locked;
+    b.classList.toggle('desk-door-locked', locked);
+  });
+  const note = document.getElementById('desk-gate-note');
+  if (note) { note.textContent = locked ? (_deskGateReason() || '') : ''; note.style.display = locked ? 'block' : 'none'; }
+  const ov = document.getElementById('desk-override-btn');
+  if (ov) ov.style.display = locked ? 'inline-block' : 'none';
+}
+// The manual override — the only bypass past the gate. It does not pretend
+// the gate was satisfied: the lens carries the unratified mark.
+function deskOverridePick() {
+  _desk.unratified = true;
+  toast('🙋 Override noted — the lens will be marked unratified');
+  _deskUpdateLensGate();
+}
+
 function deskLensDoor(lensKey) {
   // A door is an action: pick the lens, go (one click, no start button).
+  // O-03: a locked door does not act — the gate (delta + interrogation)
+  // stands between the human and lens commitment, with the override as the
+  // only way past.
+  const reason = _deskGateReason();
+  if (reason) {
+    const errEl = document.getElementById('desk-error');
+    if (errEl) errEl.textContent = reason; else toast(reason, true);
+    return;
+  }
   _desk.lens = lensKey;
   deskSubmit();
 }
@@ -874,7 +942,7 @@ async function _deskLoadQueued(path) {
     const { content } = await apiGet('/file?path=' + encodeURIComponent(path));
     const raw = _rawIngestBody(content);
     const name = path.split('/').pop().replace(/^\d{4}-\d{2}-\d{2}-/,'').replace(/\.md$/,'');
-    _desk = { content: raw, type: 'unordered', lens: null, fileLoaded: name };
+    _desk = { content: raw, type: 'unordered', lens: null, fileLoaded: name, unratified: false };
     document.getElementById('topbar-title').textContent = 'Crafting Table';
     await renderDesk(document.getElementById('content-area'));
     // The old hint was "pick a lens to refract it, or stage it again", which
@@ -934,7 +1002,7 @@ async function deskStageOnly({ quiet = false } = {}) {
     return null;
   }
 
-  _desk = { content: '', type: 'unordered', lens: null, fileLoaded: null };
+  _desk = { content: '', type: 'unordered', lens: null, fileLoaded: null, unratified: false };
   _deskPrivate = false;
   // A quiet stage is a step inside another action (the interrogation handoff),
   // not a thing the human asked for — a toast about it would be noise.
@@ -954,13 +1022,20 @@ async function deskSubmit() {
   // with guidance (not silently) is the point: the delta becomes the
   // Checkpoint-A ratification object and the test-light measurable, so a
   // lens without one has nothing to be ratified against.
+  // O-03: the override is the ONLY bypass past this gate — and a lens opened
+  // through it is logged unratified below.
+  const unrat = !!_desk.unratified;
   const delta = (_desk.delta || '').trim();
-  if (!delta) {
-    errEl.textContent = 'Name the outcome delta first — what must now be possible downstream that isn\'t today? ' +
-      'It becomes the Checkpoint-A ratification object and the measurable at test-light time.';
-    const el = document.getElementById('desk-delta');
-    if (el) el.focus();
-    return;
+  if (!unrat) {
+    if (!delta) {
+      errEl.textContent = 'Name the outcome delta first — what must now be possible downstream that isn\'t today? ' +
+        'It becomes the Checkpoint-A ratification object and the measurable at test-light time.';
+      const el = document.getElementById('desk-delta');
+      if (el) el.focus();
+      return;
+    }
+    const gate = _deskGateReason();
+    if (gate) { errEl.textContent = gate; return; }
   }
 
   const lensKey = _desk.lens;
@@ -981,14 +1056,14 @@ async function deskSubmit() {
   // 2. Create the lens item from the ingested artifact
   let r;
   try {
-    r = await apiPost(cfg.endpoint, { title: autoName(cfg.seedWord), artifact_path: ing.path, outcome_delta: delta });
+    r = await apiPost(cfg.endpoint, { title: autoName(cfg.seedWord), artifact_path: ing.path, outcome_delta: delta, unratified: unrat });
   } catch (e) { errEl.textContent = e.message; return; }
   if (!r.ok) { errEl.textContent = r.message || 'Could not create the lens item.'; return; }
 
   // 3. Clear the desk and launch straight into the workflow chat (no wizard)
   const lensPath = r.path;
   const lensTitle = lensPath.split('/').pop().replace('.md','').replace(/^\d{4}-\d{2}-\d{2}-/,'');
-  _desk = { content: '', type: 'unordered', lens: null, fileLoaded: null, delta: '' };
+  _desk = { content: '', type: 'unordered', lens: null, fileLoaded: null, delta: '', unratified: false };
   _deskPrivate = false;   // F9: private decision resets with the desk
   toast('✅ ' + cfg.noun + ' created');
   renderWorkflowChat(document.getElementById('content-area'), {
@@ -1002,7 +1077,8 @@ async function deskSubmit() {
     outcomeDelta:  delta,   // T-01: rides into the session so the delta is
                             // visible through the draft-to-active transition
     agentGreeting: 'Your ' + cfg.noun.toLowerCase() + ' is created at `' + lensPath +
-      '`. Checkpoint-A ratification object: “' + delta + '”. Loading the seed…',
+      '`. Checkpoint-A ratification object: “' + delta + '”. Loading the seed…' +
+      (unrat ? ' Note: the desk gate was overridden — this lens is marked unratified.' : ''),
   });
 }
 
@@ -4494,7 +4570,7 @@ function _deskInterrogateRender() {
     return;
   }
   const r = S.reply;
-  if (!r) { out.innerHTML = ''; return; }
+  if (!r) { out.innerHTML = ''; _deskUpdateLensGate(); return; }
 
   // ── No agent: say so, and get out of the way ──────────────────
   if (r.asked === false) {
@@ -4505,10 +4581,11 @@ function _deskInterrogateRender() {
       <div class="desk-interrogate-na">${escHtml(r.agent_error || '')}</div>
       <div class="desk-interrogate-actions">
         <button class="btn btn-ghost btn-sm" onclick="deskInterrogateSkip()">
-          Carry on without it — pick a lens below
+          Carry on without it — the doors stay gated; the override is below
         </button>
       </div>
     </div>`;
+    _deskUpdateLensGate();
     return;
   }
 
@@ -4530,11 +4607,12 @@ function _deskInterrogateRender() {
       </details>
       <div class="desk-interrogate-actions">
         <button class="btn btn-ghost btn-sm" onclick="deskInterrogateSkip()">
-          Carry on without it — pick a lens below
+          Carry on without it — the doors stay gated; the override is below
         </button>
         <button class="btn btn-ghost btn-sm" onclick="deskInterrogate()">Ask again</button>
       </div>
     </div>`;
+    _deskUpdateLensGate();
     return;
   }
 
@@ -4634,6 +4712,7 @@ function _deskInterrogateRender() {
   html += `</div>`;
 
   out.innerHTML = html;
+  _deskUpdateLensGate();
   if (ready && questions.length === 0) { /* nothing to focus */ }
 }
 

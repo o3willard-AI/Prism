@@ -549,6 +549,9 @@
     cursor: pointer; color: var(--text-primary); display: inline-flex;
     align-items: center; gap: 7px; transition: border-color 0.15s, background 0.15s; }
   .desk-door:hover { border-color: var(--accent); background: var(--bg-tertiary); }
+  /* O-03: the gate — a locked lens door renders but does not act. */
+  .desk-door-locked { opacity: .45; cursor: not-allowed; }
+  .desk-door-locked:hover { border-color: var(--border); background: transparent; }
   .desk-door-primary { background: var(--accent); border-color: var(--accent);
     color: #fff; font-weight: 600; }
   .desk-door-primary:hover { filter: brightness(1.08); background: var(--accent); }

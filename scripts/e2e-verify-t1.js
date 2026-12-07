@@ -131,6 +131,7 @@ const reqCount = async () => ((await api('/lenses')).lenses.requirements || []).
   // ── 2. With a delta: the lens is created and the delta PERSISTS ─────────
   section('Persist in front matter');
   run('_desk.delta = ' + JSON.stringify(DELTA));
+  run('_INTERROGATE_STATE.reply = { asked: true, verdict: "ready", questions: [] };');   // O-03: gate satisfied
   await run('deskSubmit()');
   await sleep(2500);
   const cfg = sandbox.__chatCfg;

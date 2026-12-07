@@ -252,7 +252,18 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
     await page.eval(`deskInterrogateSkip()`);
     await sleep(500);
     const gone = await page.eval(`!document.querySelector('.desk-interrogate-q')`);
-    check('declining clears the card and leaves the doors usable', gone);
+    check('declining clears the card', gone);
+    // O-03: declining is NOT interrogation output — the doors stay gated,
+    // and the override door is the only way past.
+    const gated = await page.eval(`(() => {
+      const d = document.querySelector('.desk-doors .desk-door[data-lens]');
+      const ov = document.getElementById('desk-override-btn');
+      return { locked: !!d && d.disabled, override: !!ov && ov.style.display !== 'none' };
+    })()`);
+    check('and the doors stay gated until delta + interrogation (O-03)', gated.locked,
+          JSON.stringify(gated));
+    check('with the override as the only way past', gated.override,
+          JSON.stringify(gated));
 
     section('An unreadable reply is NOT agreement');
     // Feed the card something a real agent might emit and Prism cannot parse.

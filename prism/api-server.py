@@ -1920,6 +1920,12 @@ class PrismHandler(http.server.BaseHTTPRequestHandler):
             # test-light time (lenscraft/01-grind-loop.md).
             outcome_delta = (body.get("outcome_delta") or "").strip()
             delta_fm      = f"**Outcome delta:** {outcome_delta}\n" if outcome_delta else ""
+            # O-03: the desk gate (delta + interrogation) has exactly one
+            # bypass — the "I'm sure — pick for me" override. A lens opened
+            # through it carries the honest mark, logged here.
+            unratified    = bool(body.get("unratified"))
+            unratified_fm = ('**Ratification:** unratified — the desk gate (outcome delta + '
+                             'interrogation) was bypassed by override.\n') if unratified else ""
 
             artifact_content, err = read_file(artifact_path)
             if err:
@@ -1979,7 +1985,7 @@ class PrismHandler(http.server.BaseHTTPRequestHandler):
 **Created:** {date_str}
 **Last updated:** {date_str}
 **Source:** [{artifact_path}]({artifact_path})
-{delta_fm}
+{delta_fm}{unratified_fm}
 ---
 
 ## Genesis
@@ -2052,8 +2058,13 @@ Then
                 return self.send_error_json(400, "title and artifact_path required")
             # T-01: see /requirements/from-genesis — the outcome delta is the
             # Checkpoint-A ratification object and the test-light measurable.
+            # O-03: the override is the only bypass past the desk gate; a lens
+            # opened through it carries the honest unratified mark.
             outcome_delta = (body.get("outcome_delta") or "").strip()
             delta_fm      = f"**Outcome delta:** {outcome_delta}\n" if outcome_delta else ""
+            unratified    = bool(body.get("unratified"))
+            unratified_fm = ('**Ratification:** unratified — the desk gate (outcome delta + '
+                             'interrogation) was bypassed by override.\n') if unratified else ""
 
             artifact_content, err = read_file(artifact_path)
             if err:
@@ -2118,7 +2129,7 @@ Then
 **Created:** {date_str}
 **Last updated:** {date_str}
 **Source:** [{artifact_path}]({artifact_path})
-{delta_fm}
+{delta_fm}{unratified_fm}
 ---
 
 ## Epiphany
@@ -2180,7 +2191,7 @@ Then
 **Created:** {date_str}
 **Last updated:** {date_str}
 **Source:** [{artifact_path}]({artifact_path})
-{delta_fm}
+{delta_fm}{unratified_fm}
 ---
 
 ## Gibberish
