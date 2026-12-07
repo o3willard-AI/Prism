@@ -100,11 +100,13 @@ const sleep = (ms) => new Promise(r => setTimeout(r, ms));
     // ── 2. One door ──────────────────────────────────────────────────────
     section('One door');
     const nav = await page.eval('[...document.querySelectorAll("[data-view]")].map(n=>n.dataset.view)');
-    check('sidebar has exactly the six expected views',
-          nav.length === 6 && ['requirements','hypotheses','rationalizations',
-                                'dashboard','workflows','knowledge']
-                  .every(v => nav.includes(v)), nav.join(', '));
+    check('sidebar has exactly the four expected views (O-01: one Library item)',
+          nav.length === 4 && ['library','dashboard','workflows','knowledge']
+                .every(v => nav.includes(v)), nav.join(', '));
     check('the retired Ingest nav item is gone', !nav.includes('ingest'), nav.join(', '));
+    check('no hardcoded per-lens nav items remain (O-01)',
+          !['requirements','hypotheses','rationalizations'].some(v => nav.includes(v)),
+          nav.join(', '));
     check('Crafting Table is the active view',
           await page.eval('document.querySelector(\'[data-view="dashboard"]\').classList.contains("active")'));
     check('topbar reads Crafting Table',
@@ -124,8 +126,55 @@ const sleep = (ms) => new Promise(r => setTimeout(r, ms));
                           +'.some(b=>b.getAttribute("onclick")==="deskStageOnly()")'));
     check('private checkbox present', await page.eval('!!document.getElementById("desk-private")'));
     check('lens badges are numeric',
-          /^\d+$/.test((await page.eval('document.getElementById("badge-req").textContent')).trim()),
-          await page.eval('document.getElementById("badge-req").textContent'));
+          /^\d+$/.test((await page.eval('document.getElementById("badge-lenses").textContent')).trim()),
+          await page.eval('document.getElementById("badge-lenses").textContent'));
+
+    // ── 2b. Lens Library (O-01) — one nav item, rows from /lenses ────────
+    section('Lens Library');
+    await page.eval('document.querySelector(\'[data-view="library"]\').click()');
+    await page.waitFor('document.getElementById("lens-library")', 10000, 'library');
+    const libCount = await page.eval(
+      'fetch("/prism/api/lenses").then(r=>r.json()).then(d=>Object.keys(d.lenses).length)');
+    const lib = await page.eval('document.getElementById("lens-library").innerHTML');
+    const libRows = (lib.match(/class="record-row"/g) || []).length;
+    check('library renders one row per lens from /lenses (dynamic, not static markup)',
+          libRows === libCount, `${libRows} rows vs ${libCount} lenses`);
+    check('the founding three appear as ordinary library entries',
+          ['Requirements','Hypotheses','Rationalizations'].every(l => lib.includes('>' + l + '<')));
+    check('every library row reserves the clarity-bar slot (T-07)',
+          (lib.match(/class="clarity-slot"/g) || []).length === libCount);
+    check('library rows open the lens-scoped view', lib.includes('gotoView('));
+    const statusBadge = await page.eval(
+      'fetch("/prism/api/lenses").then(r=>r.json()).then(d=>{'
+      + 'const s=new Set();Object.values(d.counts).forEach(c=>Object.keys(c).forEach(k=>s.add(k)));return [...s][0]||null;})');
+    if (statusBadge) {
+      check('a lens with items shows its status badge',
+            lib.includes('badge-' + statusBadge), 'expected badge-' + statusBadge);
+    } else {
+      check('no lenses have items — nothing to badge (honest empty counts)', true);
+    }
+
+    // Deep links keep working during the transition: ?view=requirements (and
+    // equivalents) land on the library scoped by that lens.
+    section('Deep links (?view=)');
+    await page.goto(API + '/prism/?view=requirements');
+    // The scoped view is the LensBrowser: a list panel when the lens has
+    // items, an honest empty state when it does not (the shipped vault's
+    // requirements/ holds only the template). Wait on what BOTH render.
+    await page.waitFor('document.getElementById("topbar-title").textContent === "Requirements"',
+                       10000, 'scoped lens view');
+    check('?view=requirements renders the lens-scoped view',
+          (await page.eval('document.getElementById("topbar-title").textContent')) === 'Requirements');
+    check('the scoped view is the LensBrowser surface (list or honest empty state)',
+          await page.eval('!!(document.getElementById("req-content")'
+            + ' || document.querySelector("#content-area .empty-state"))'));
+    check('the scoped view highlights the ONE Library nav item',
+          await page.eval('document.querySelector(\'[data-view="library"]\').classList.contains("active")'));
+    check('the scoped view offers the way back to the library',
+          (await page.eval('document.getElementById("topbar-actions").innerHTML'))
+            .includes('gotoView(\'library\')'));
+    await page.goto(API + '/prism/');
+    await page.waitFor('document.getElementById("desk-content")', 10000, 'desk');
 
     // ── 4. Staging, for real, through real clicks ────────────────────────
     section('Staging (real clicks)');

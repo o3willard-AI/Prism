@@ -87,16 +87,26 @@ function toast(msg, isError = false) {
 
 const VIEW_TITLES = {
   dashboard: 'Crafting Table',
-  knowledge: 'Knowledge Base', workflows: 'Workflows', hypotheses: 'Hypotheses',
+  knowledge: 'Knowledge Base', workflows: 'Workflows', library: 'Lens Library',
+  hypotheses: 'Hypotheses',
   requirements: 'Requirements',
   rationalizations: 'Rationalizations',
   'workflow-chat': 'Workflow', editor: 'Editor'
 };
 
+// O-01: the three founding lens views are deep-link aliases of the Lens
+// Library — a link named ?view=requirements (or an old gotoView call) lands
+// on the library scoped by that lens, and highlights the ONE Library nav
+// item rather than a nav item that no longer exists.
+function _navKeyFor(view) {
+  return (typeof LENS_CONFIGS !== 'undefined' && view in LENS_CONFIGS) ? 'library' : view;
+}
+
 function nav(el, view) {
   view = view || (el && el.dataset.view);
+  const navKey = _navKeyFor(view);
   document.querySelectorAll('.nav-item').forEach(n => n.classList.remove('active'));
-  const target = (el && el.closest) ? el : document.querySelector(`[data-view="${view}"]`);
+  const target = (el && el.closest) ? el : document.querySelector(`[data-view="${navKey}"]`);
   if (target) target.classList.add('active');
   document.getElementById('topbar-title').textContent = VIEW_TITLES[view] || view;
   document.getElementById('topbar-actions').innerHTML = '';
@@ -105,8 +115,9 @@ function nav(el, view) {
 
 // Awaitable nav — search results must not race the view render (F5).
 async function gotoView(view) {
+  const navKey = _navKeyFor(view);
   document.querySelectorAll('.nav-item').forEach(n => n.classList.remove('active'));
-  const target = document.querySelector(`[data-view="${view}"]`);
+  const target = document.querySelector(`[data-view="${navKey}"]`);
   if (target) target.classList.add('active');
   document.getElementById('topbar-title').textContent = VIEW_TITLES[view] || view;
   document.getElementById('topbar-actions').innerHTML = '';
@@ -267,6 +278,7 @@ async function renderView(view) {
 
   try {
     if (view === 'dashboard')    await renderDashboard(area);
+    else if (view === 'library')      await renderLensLibrary(area);
     else if (view === 'knowledge')    await renderKnowledge(area);
     else if (view === 'workflows')    await renderWorkflows(area);
     else if (view in LENS_CONFIGS)        await renderLensBrowser(area, view);
@@ -961,11 +973,14 @@ function updateBadges(s) {
   // A badge count of 0 is a real count, not "no data". `b.x || '–'` rendered a
   // dash for every empty lens, so a fresh install showed three dashes where it
   // should have shown three zeros. Only null/undefined/'' mean "not loaded".
-  const n = (v) => (v === null || v === undefined || v === '') ? '–' : String(v);
+  //
+  // O-01: the sidebar has ONE Lens Library item, so its badge is the total
+  // across whatever lenses /lenses reports — summed, not hardcoded to the
+  // founding three.
   const b = s.badges || {};
-  document.getElementById('badge-hyp').textContent = n(b.hypotheses);
-  document.getElementById('badge-req').textContent = n(b.requirements);
-  document.getElementById('badge-rat').textContent = n(b.rationalizations);
+  const vals = Object.values(b).filter(v => v !== null && v !== undefined && v !== '');
+  const total = vals.length ? vals.reduce((sum, v) => sum + Number(v), 0) : null;
+  document.getElementById('badge-lenses').textContent = total === null ? '–' : String(total);
 }
 
 // ── F9: one ingest path, one private decision ──────────────────────────────
@@ -1496,6 +1511,65 @@ function _craftingTablePointer(noun) {
     ◈ Go to the Crafting Table to add a ${escHtml(noun.toLowerCase())}</button>`;
 }
 
+// ── Lens Library (O-01) ─────────────────────────────────────────────────
+// The sidebar used to hardcode the founding three lenses as three nav items,
+// each its own view. The Library is ONE nav item fed by GET /lenses: rows
+// are whatever lenses the server knows about — the three originals are
+// ordinary entries, not special-cased (a fourth lens folder shows up here
+// with zero markup change).
+//
+// Each row carries the lens's status badges (from the /lenses counts) and a
+// reserved clarity-bar slot — T-07 attaches the real bar to that slot, so
+// the row geometry does not shift when it lands. Clicking a row opens the
+// lens's scoped view (the LensBrowser from R-01), which is also where the
+// ?view=<lens> deep links land.
+
+async function renderLensLibrary(area) {
+  setTopbarAction(`<button class="btn btn-ghost btn-sm" onclick="gotoView('dashboard')">◈ Crafting Table</button>`);
+
+  const data = await apiGet('/lenses');
+  const lensNames = Object.keys(data.lenses || {});
+
+  if (lensNames.length === 0) {
+    area.innerHTML = `
+      <div class="empty-state">
+        <div class="es-icon">🗂</div>
+        <p>No lenses yet. Bring a raw thought to the Crafting Table and it becomes one.</p>
+        ${_craftingTablePointer('lens')}
+      </div>`;
+    return;
+  }
+
+  const rows = lensNames.map(lens => {
+    const cfg   = LENS_CONFIGS[lens] || {};
+    const icon  = cfg.icon || '🔹';   // unknown lens: neutral icon, still an ordinary entry
+    const items = data.lenses[lens] || [];
+    const counts = (data.counts || {})[lens] || {};
+    const label = lens.charAt(0).toUpperCase() + lens.slice(1);
+    const statusBadges = Object.entries(counts)
+      .map(([status, n]) => `<span class="badge-status badge-${escHtml(status)}">${escHtml(status)} ${n}</span>`)
+      .join('');
+    return `
+      <div class="record-row" onclick="gotoView('${lens}')">
+        <span class="t-icon">${icon}</span>
+        <div style="flex:1;min-width:0">
+          <div class="rr-title">${escHtml(label)}</div>
+          <div class="rr-meta" style="margin-top:4px">${items.length} item${items.length === 1 ? '' : 's'}</div>
+        </div>
+        ${statusBadges}
+        <span class="clarity-slot" data-lens="${escHtml(lens)}" title="Clarity bar — lands in T-07"></span>
+        <span class="badge" style="font-size:11px">Open →</span>
+      </div>`;
+  }).join('');
+
+  area.innerHTML = `
+    <div class="split-layout">
+      <div class="view-panel">
+        <div class="file-list" id="lens-library">${rows}</div>
+      </div>
+    </div>`;
+}
+
 // ── LensBrowser: one browser for all three thought lenses (R-01) ──────────
 //
 // renderHypotheses / renderRequirements / renderRationalizations were three
@@ -1522,7 +1596,8 @@ async function renderLensBrowser(area, lens) {
   const cfg = LENS_CONFIGS[lens];
   if (!cfg) { area.innerHTML = `<div class="empty-state"><p>View not found.</p></div>`; return; }
 
-  setTopbarAction(`<button class="btn btn-ghost btn-sm" onclick="gotoView('dashboard')">◈ Crafting Table</button>`);
+  setTopbarAction(`<button class="btn btn-ghost btn-sm" onclick="gotoView('library')">← Lens Library</button>
+    <button class="btn btn-ghost btn-sm" onclick="gotoView('dashboard')">◈ Crafting Table</button>`);
 
   // One call for the whole browser: items, counts, badges, paused sessions.
   const data = await apiGet('/lenses');
@@ -4313,7 +4388,12 @@ function parseMarkdownMeta(content) {
 
 (async () => {
   try {
-    await renderView('dashboard');
+    // O-01: deep links. ?view=requirements (and the hypotheses /
+    // rationalizations equivalents) keep working during the transition —
+    // the legacy lens names resolve to the Lens Library scoped by that
+    // lens; any other known view name renders directly.
+    const v = new URLSearchParams(window.location.search).get('view');
+    await gotoView(v || 'dashboard');
   } catch (e) {
     document.getElementById('content-area').innerHTML =
       `<div class="card" style="color:#dc2626;max-width:480px">

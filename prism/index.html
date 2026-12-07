@@ -28,17 +28,13 @@
 
   <div class="sidebar-section">
     <div class="sidebar-section-label">Thought Lenses</div>
-    <div class="nav-item" data-view="requirements" onclick="nav(this)">
-      <span class="icon">📋</span><span>Requirements</span>
-      <span class="badge warn" id="badge-req">–</span>
-    </div>
-    <div class="nav-item" data-view="hypotheses" onclick="nav(this)">
-      <span class="icon">🔬</span><span>Hypotheses</span>
-      <span class="badge" id="badge-hyp">–</span>
-    </div>
-    <div class="nav-item" data-view="rationalizations" onclick="nav(this)">
-      <span class="icon">🧩</span><span>Rationalizations</span>
-      <span class="badge" id="badge-rat">–</span>
+    <!-- O-01: ONE Lens Library entry, fed by GET /lenses. The three founding
+         lenses (Requirements / Hypotheses / Rationalizations) are ordinary
+         library rows now, not hardcoded nav — a new lens folder appears here
+         with no markup change. -->
+    <div class="nav-item" data-view="library" onclick="nav(this)">
+      <span class="icon">🗂</span><span>Lens Library</span>
+      <span class="badge" id="badge-lenses">–</span>
     </div>
   </div>
 

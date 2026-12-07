@@ -86,7 +86,7 @@ const check = (name, cond) => { results.push([name, !!cond]); if (!cond) console
   const status = vm.runInContext('_status', sandbox);
   if (!status) console.log('DIAG content-area:', byId['content-area'].innerHTML.slice(0, 300));
   check('desk booted with /lenses data', status && status.badges);
-  check('badge-hyp shows live count', byId['badge-hyp'] && String(byId['badge-hyp'].textContent) === '1');
+  check('badge-lenses shows a live total', byId['badge-lenses'] && /^\d+$/.test(String(byId['badge-lenses'].textContent)));
   check('desk rendered into content-area', /Bring fog\. Get focus\./.test(byId['content-area'].innerHTML));
   check('paused section absent when none', !/Paused sessions/.test(byId['content-area'].innerHTML));
 
