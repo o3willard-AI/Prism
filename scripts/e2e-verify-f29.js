@@ -168,11 +168,11 @@ const header = (page) => page.eval(
           order.first !== stagedName && /^\d{4}-\d{2}-\d{2}/.test(order.first), order.first);
     await page.eval(`_deskQueuePage(Math.ceil(_deskQueue.all.length / _deskQueue.per))`);
     await sleep(700);
-    const lastPageFirst = await page.eval(`(() => {
-      const r = document.querySelector('.desk-queue-list .desk-continue-row');
+    const lastPageLast = await page.eval(`(() => {
+      const r = [...document.querySelectorAll('.desk-queue-list .desk-continue-row')].pop();
       return r ? r.dataset.queueName : null; })()`);
-    check('the last page leads with the item just staged (DOM agrees)',
-          lastPageFirst === stagedName, `first=${lastPageFirst} expected=${stagedName}`);
+    check('the last page ENDS with the item just staged (DOM agrees — oldest first puts the newest last)',
+          lastPageLast === stagedName, `last=${lastPageLast} expected=${stagedName}`);
     await page.eval('_deskQueuePage(1)');
     await sleep(400);
 
