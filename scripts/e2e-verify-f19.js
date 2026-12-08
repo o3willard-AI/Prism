@@ -164,8 +164,8 @@ const sleep = (ms) => new Promise(r => setTimeout(r, ms));
           libRows === libCount, `${libRows} rows vs ${libCount} lenses`);
     check('the founding three appear as ordinary library entries',
           ['Requirements','Hypotheses','Rationalizations'].every(l => lib.includes('>' + l + '<')));
-    check('every library row reserves the clarity-bar slot (T-07)',
-          (lib.match(/class="clarity-slot"/g) || []).length === libCount);
+    check('every library row carries the clarity bar (T-07 filled O-01\'s reserved slot)',
+          (lib.match(/class="clarity-slot clarity-bar"/g) || []).length === libCount);
     check('library rows open the lens-scoped view', lib.includes('gotoView('));
     const statusBadge = await page.eval(
       'fetch("/prism/api/lenses").then(r=>r.json()).then(d=>{'
