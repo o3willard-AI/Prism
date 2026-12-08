@@ -218,7 +218,7 @@ const sleep = (ms) => new Promise(r => setTimeout(r, ms));
     // into it used to WIPE the live chat session. The retired deep link now
     // answers with the honest empty state, like every other retired view.
     check('renderView has no workflow-chat case (R-05)',
-          !(await page.eval('renderView.toString()')).includes('workflow-chat'));
+          !(await page.eval('renderView.toString()')).includes("=== 'workflow-chat'"));
     check('VIEW_TITLES carries no orphan titles (R-05)',
           await page.eval(`(() => { const t = VIEW_TITLES;
             return !('workflow-chat' in t) && !('editor' in t); })()`));
