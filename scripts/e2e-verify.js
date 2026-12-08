@@ -188,9 +188,9 @@ Node only.
     method: 'POST', headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ type: 'unordered', title: 'e2e-hyp-apply', content: 'users churn because onboarding drags', is_private: true }),
   }).then(r => r.json());
-  const hyp = await realFetch('/prism/api/hypotheses/from-epiphany', {
+  const hyp = await realFetch('/prism/api/lenses/from-seed', {
     method: 'POST', headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ title: 'e2e-hyp-apply', artifact_path: ing.path }),
+    body: JSON.stringify({ lens: 'hypotheses', title: 'e2e-hyp-apply', seed: ing.path }),
   }).then(r => r.json());
   check('test lens file created', hyp.ok && hyp.path);
 

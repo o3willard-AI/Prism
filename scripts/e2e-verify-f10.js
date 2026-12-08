@@ -205,7 +205,7 @@ const PROSE = `so basically the ${TOKEN} export feature keeps failing whenever t
   check('pre-submit classification landed (prose -> unordered)', run('_desk.type') === 'unordered');
 
   run("deskLensDoor('requirements')");
-  await sleep(2500);  // ingest + from-genesis + chat launch
+  await sleep(2500);  // ingest + from-seed + chat launch
   check('desk submitted into the chat', !!sandbox.__chatCfg &&
     String(sandbox.__chatCfg.artifactPath || '').startsWith('requirements/'));
 

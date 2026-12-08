@@ -1056,7 +1056,8 @@ async function deskSubmit() {
   // 2. Create the lens item from the ingested artifact
   let r;
   try {
-    r = await apiPost(cfg.endpoint, { title: autoName(cfg.seedWord), artifact_path: ing.path, outcome_delta: delta, unratified: unrat });
+    // R-02: the ONE generation route — the lens is a field, not a route shape.
+    r = await apiPost(cfg.endpoint, { lens: lensKey, title: autoName(cfg.seedWord), seed: ing.path, outcome_delta: delta, unratified: unrat });
   } catch (e) { errEl.textContent = e.message; return; }
   if (!r.ok) { errEl.textContent = r.message || 'Could not create the lens item.'; return; }
 
@@ -2177,9 +2178,9 @@ async function openLensInPanel(lens, path) {
 // renderers collapse into one parameterized browser.
 
 const LENS_CONFIGS = {
-  hypotheses:      { noun: 'Hypothesis',      seedWord: 'Epiphany',  endpoint: '/hypotheses/from-epiphany',         navKey: 'hypotheses',      contentId: 'hyp-content', placeholder: 'e.g. Users churn because onboarding is too long',   defaultWorkflow: 'hypotheses-default',      icon: '🔬', emptyMsg: 'No hypotheses yet. Bring a raw thought to the Crafting Table and it becomes one.', statusOrder: ['validated','proposed','candidate','demoted','archived'] },
-  requirements:    { noun: 'Requirement',     seedWord: 'Genesis',   endpoint: '/requirements/from-genesis',        navKey: 'requirements',    contentId: 'req-content', placeholder: 'e.g. User can export report as PDF',               defaultWorkflow: 'requirements-default',    icon: '📋', emptyMsg: 'No requirements yet. Bring a raw thought to the Crafting Table and it becomes one.', statusOrder: ['review','draft','approved','deprecated'] },
-  rationalizations:{ noun: 'Rationalization', seedWord: 'Gibberish', endpoint: '/rationalizations/from-gibberish',  navKey: 'rationalizations',contentId: 'rat-content', placeholder: 'e.g. Why we did not ship feature X',             defaultWorkflow: 'rationalizations-default', icon: '🧩', emptyMsg: 'No rationalizations yet. Bring the reasoning behind a choice to the Crafting Table.', statusOrder: ['draft','review','approved','deprecated'] },
+  hypotheses:      { noun: 'Hypothesis',      seedWord: 'Epiphany',  endpoint: '/lenses/from-seed',                navKey: 'hypotheses',      contentId: 'hyp-content', placeholder: 'e.g. Users churn because onboarding is too long',   defaultWorkflow: 'hypotheses-default',      icon: '🔬', emptyMsg: 'No hypotheses yet. Bring a raw thought to the Crafting Table and it becomes one.', statusOrder: ['validated','proposed','candidate','demoted','archived'] },
+  requirements:    { noun: 'Requirement',     seedWord: 'Genesis',   endpoint: '/lenses/from-seed',                navKey: 'requirements',    contentId: 'req-content', placeholder: 'e.g. User can export report as PDF',               defaultWorkflow: 'requirements-default',    icon: '📋', emptyMsg: 'No requirements yet. Bring a raw thought to the Crafting Table and it becomes one.', statusOrder: ['review','draft','approved','deprecated'] },
+  rationalizations:{ noun: 'Rationalization', seedWord: 'Gibberish', endpoint: '/lenses/from-seed',                navKey: 'rationalizations',contentId: 'rat-content', placeholder: 'e.g. Why we did not ship feature X',             defaultWorkflow: 'rationalizations-default', icon: '🧩', emptyMsg: 'No rationalizations yet. Bring the reasoning behind a choice to the Crafting Table.', statusOrder: ['draft','review','approved','deprecated'] },
 };
 
 // ── Workflow Chat ───────────────────────────────────────────────────────────
