@@ -212,6 +212,23 @@ const sleep = (ms) => new Promise(r => setTimeout(r, ms));
                               ['workflows','Workflows']]) {
       check(`?view=${v} resolves to ${title}`, await resolves(v, title));
     }
+
+    // R-05: the orphan view is gone. Every view renderView knows has a nav
+    // entry or a row action; 'workflow-chat' had neither — and deep-linking
+    // into it used to WIPE the live chat session. The retired deep link now
+    // answers with the honest empty state, like every other retired view.
+    check('renderView has no workflow-chat case (R-05)',
+          !(await page.eval('renderView.toString()')).includes('workflow-chat'));
+    check('VIEW_TITLES carries no orphan titles (R-05)',
+          await page.eval(`(() => { const t = VIEW_TITLES;
+            return !('workflow-chat' in t) && !('editor' in t); })()`));
+    await page.goto(API + '/prism/?view=workflow-chat');
+    await page.waitFor('document.getElementById("topbar-title")', 10000, 'topbar');
+    await sleep(500);
+    check('the retired ?view=workflow-chat deep link answers honestly (R-05)',
+          /View not found/.test(await page.eval(
+            'document.getElementById("content-area").textContent')));
+
     await page.goto(API + '/prism/');
     await page.waitFor('document.getElementById("desk-content")', 10000, 'desk');
 
