@@ -64,7 +64,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
 
   // ── Setup: create a real requirement through the desk pipeline ─────────
   const ing = await apiPost('/prism/api/ingest', { type: 'unordered', title: 'f3-resume-test', content: 'we need export but it keeps failing on big reports', is_private: true });
-  const req = await apiPost('/prism/api/requirements/from-genesis', { title: 'f3-resume-test', artifact_path: ing.path });
+  const req = await apiPost('/prism/api/lenses/from-seed', { lens: 'requirements', title: 'f3-resume-test', seed: ing.path });
   check('test requirement created', req.ok && req.path);
 
   const chat = run('_chat');
@@ -147,7 +147,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
   check('prompt re-issued when scrollback lacks one', last.codeBlock && /ARTIFACT/.test(last.codeBlock));
 
   // 6) Rationalizations respect the pause file (previously ignored)
-  const rat = await apiPost('/prism/api/rationalizations/from-gibberish', { title: 'f3-resume-rat', artifact_path: ing.path });
+  const rat = await apiPost('/prism/api/lenses/from-seed', { lens: 'rationalizations', title: 'f3-resume-rat', seed: ing.path });
   check('test rationalization created', rat.ok && rat.path);
   const ratPause = rat.path.replace(/\.md$/, '-pause.md');
   const ratPauseDoc = `**Step:** awaiting-intent-synth\n\n---\n\n## How to Resume\n\nContinue.`;

@@ -1808,6 +1808,348 @@ class PrismHandler(http.server.BaseHTTPRequestHandler):
         else:
             self.send_error_json(404, "Not found")
 
+    def _generate_requirements(self, body):
+        # R-02: the generation implementation, moved VERBATIM from the retired
+        # /requirements/from-genesis route. Lens identity is a field on
+        # /lenses/from-seed now — the route shape no longer bakes it in.
+        # R-02: the dispatcher (/lenses/from-seed) has already read the body
+        # and validated lens + seed; title and artifact_path are guaranteed.
+        title         = (body.get("title") or "").strip()
+        artifact_path = (body.get("artifact_path") or "").strip()
+        # T-01: the outcome delta — "what must now be possible downstream
+        # that isn't today?". The Desk requires it before lens commitment;
+        # the API persists it when given (other callers may create lenses
+        # without one — the desk is where the requirement lives). It is
+        # the Checkpoint-A ratification object and the measurable at
+        # test-light time (lenscraft/01-grind-loop.md).
+        outcome_delta = (body.get("outcome_delta") or "").strip()
+        delta_fm      = f"**Outcome delta:** {outcome_delta}\n" if outcome_delta else ""
+        # O-03: the desk gate (delta + interrogation) has exactly one
+        # bypass — the "I'm sure — pick for me" override. A lens opened
+        # through it carries the honest mark, logged here.
+        unratified    = bool(body.get("unratified"))
+        unratified_fm = ('**Ratification:** unratified — the desk gate (outcome delta + '
+                         'interrogation) was bypassed by override.\n') if unratified else ""
+
+        artifact_content, err = read_file(artifact_path)
+        if err:
+            return self.send_error_json(404, err)
+
+        meta          = parse_frontmatter(artifact_content)
+        artifact_type = meta.get("type", "unknown").lower()
+
+        SUPPORTED = {"formatted", "unordered", "dictation"}
+        TYPE_LABELS = {
+            "formatted":   "Formatted or Ordered Text",
+            "unordered":   "Unordered Text",
+            "dictation":   "Dictation",
+            "media":       "Media",
+            "application": "Application Specific",
+            "code":        "Code",
+        }
+
+        if artifact_type not in SUPPORTED:
+            label = TYPE_LABELS.get(artifact_type, artifact_type.title())
+            return self.send_json(200, {
+                "ok": False,
+                "unsupported": True,
+                "artifact_type": label,
+                "message": f"Requirement from {label} not yet available"
+            })
+
+        # Extract the raw body — content after the second "---" divider
+        lines = artifact_content.splitlines()
+        dash_count, genesis_start = 0, 0
+        for i, line in enumerate(lines):
+            if line.strip() == "---":
+                dash_count += 1
+                if dash_count == 2:
+                    genesis_start = i + 1
+                    break
+        genesis_body = "\n".join(lines[genesis_start:]).strip()
+        # Strip the trailing annotation sections (Observations etc.)
+        for marker in ["## Observations", "## Interpretations", "## Hypotheses", "## Assumptions"]:
+            if marker in genesis_body:
+                genesis_body = genesis_body[:genesis_body.index(marker)].strip()
+
+        date_str   = datetime.now(timezone.utc).strftime("%Y-%m-%d")
+        safe_title = re.sub(r"[^\w\-]", "-", title.lower())[:40].strip("-")
+        req_path   = f"requirements/{date_str}-{safe_title}.md"
+
+        type_note = {
+            "formatted": "Formatted / ordered text",
+            "unordered": "Unordered text",
+            "dictation": "Dictation → unordered text",
+        }[artifact_type]
+
+        req_content = f"""# {title}
+
+**Status:** draft
+**Priority:** must
+**Created:** {date_str}
+**Last updated:** {date_str}
+**Source:** [{artifact_path}]({artifact_path})
+{delta_fm}{unratified_fm}
+---
+
+## Genesis
+
+> **Origin:** `{artifact_path}`
+> **Artifact type:** {type_note}
+
+{genesis_body}
+
+---
+
+## Problem Statement
+
+<!-- Distill the Genesis above into one clear sentence. -->
+
+---
+
+## User Stories
+
+<!-- As a [persona], I want to [action], so that [outcome]. -->
+
+-
+
+---
+
+## Acceptance Criteria
+
+<!-- Gherkin format: Given / When / Then -->
+
+```
+Given
+When
+Then
+```
+
+---
+
+## Dependencies & Assumptions
+
+| Item | Type | Notes |
+|---|---|---|
+| | dependency | |
+
+---
+
+## Open Questions
+
+<!-- Blockers that must be resolved before this can be approved. -->
+
+-
+"""
+        write_err = write_file(req_path, req_content)
+        if write_err:
+            return self.send_error_json(400, write_err)
+
+        self.send_json(200, {
+            "ok": True,
+            "path": req_path,
+            "artifact_type": artifact_type
+        })
+
+
+    def _generate_hypothesis_or_rationalization(self, lens, body):
+        # R-02: the generation implementation, moved VERBATIM from the retired
+        # /hypotheses/from-epiphany and /rationalizations/from-gibberish routes
+        # (they shared one body; the lens is a parameter now, not a route).
+        # R-02: the dispatcher (/lenses/from-seed) has already read the body
+        # and validated lens + seed; title and artifact_path are guaranteed.
+        title         = (body.get("title") or "").strip()
+        artifact_path = (body.get("artifact_path") or "").strip()
+        # T-01: see /requirements/from-genesis — the outcome delta is the
+        # Checkpoint-A ratification object and the test-light measurable.
+        # O-03: the override is the only bypass past the desk gate; a lens
+        # opened through it carries the honest unratified mark.
+        outcome_delta = (body.get("outcome_delta") or "").strip()
+        delta_fm      = f"**Outcome delta:** {outcome_delta}\n" if outcome_delta else ""
+        unratified    = bool(body.get("unratified"))
+        unratified_fm = ('**Ratification:** unratified — the desk gate (outcome delta + '
+                         'interrogation) was bypassed by override.\n') if unratified else ""
+
+        artifact_content, err = read_file(artifact_path)
+        if err:
+            return self.send_error_json(404, err)
+
+        meta          = parse_frontmatter(artifact_content)
+        artifact_type = meta.get("type", "unknown").lower()
+
+        SUPPORTED = {"formatted", "unordered", "dictation"}
+        TYPE_LABELS = {
+            "formatted":   "Formatted or Ordered Text",
+            "unordered":   "Unordered Text",
+            "dictation":   "Dictation",
+            "media":       "Media",
+            "application": "Application Specific",
+            "code":        "Code",
+        }
+        TYPE_NOTE = {
+            "formatted": "Formatted / ordered text",
+            "unordered": "Unordered text",
+            "dictation": "Dictation → unordered text",
+        }
+
+        if artifact_type not in SUPPORTED:
+            label    = TYPE_LABELS.get(artifact_type, artifact_type.title())
+            noun = {"hypotheses": "Hypothesis",
+                    "rationalizations": "Rationalization"}[lens]
+            return self.send_json(200, {
+                "ok": False,
+                "unsupported": True,
+                "artifact_type": label,
+                "message": f"{noun} from {label} not yet available"
+            })
+
+        # Extract raw body — content after the second "---" divider
+        lines = artifact_content.splitlines()
+        dash_count, seed_start = 0, 0
+        for i, line in enumerate(lines):
+            if line.strip() == "---":
+                dash_count += 1
+                if dash_count == 2:
+                    seed_start = i + 1
+                    break
+        seed_body = "\n".join(lines[seed_start:]).strip()
+        for marker in ["## Observations", "## Interpretations", "## Hypotheses", "## Assumptions"]:
+            if marker in seed_body:
+                seed_body = seed_body[:seed_body.index(marker)].strip()
+
+        date_str   = datetime.now(timezone.utc).strftime("%Y-%m-%d")
+        safe_title = re.sub(r"[^\w\-]", "-", title.lower())[:40].strip("-")
+        type_note  = TYPE_NOTE[artifact_type]
+
+        if lens == "hypotheses":
+            out_path = f"hypotheses/{date_str}-{safe_title}.md"
+            file_content = f"""# Hypothesis: {title}
+
+**Status:** candidate
+**Confidence:** 0.0
+**Created:** {date_str}
+**Last updated:** {date_str}
+**Source:** [{artifact_path}]({artifact_path})
+{delta_fm}{unratified_fm}
+---
+
+## Epiphany
+
+> **Origin:** `{artifact_path}`
+> **Artifact type:** {type_note}
+
+{seed_body}
+
+---
+
+## The Belief
+
+> In one sentence: what do we believe is true?
+
+---
+
+## Risk Areas
+
+### Value
+**Evidence for:**
+**Evidence against:**
+**Open questions:**
+
+### Usability
+**Evidence for:**
+**Evidence against:**
+**Open questions:**
+
+### Feasibility
+**Evidence for:**
+**Evidence against:**
+**Open questions:**
+
+### Viability
+**Evidence for:**
+**Evidence against:**
+**Open questions:**
+
+---
+
+## What Would Promote This
+
+## What Would Demote This
+
+## Evidence Log
+
+| Date | Type | Summary | Provenance |
+|---|---|---|---|
+| | observation | | |
+"""
+
+        else:  # rationalizations
+            out_path = f"rationalizations/{date_str}-{safe_title}.md"
+            file_content = f"""# {title}
+
+**Status:** draft
+**Type:** {artifact_type}
+**Created:** {date_str}
+**Last updated:** {date_str}
+**Source:** [{artifact_path}]({artifact_path})
+{delta_fm}{unratified_fm}
+---
+
+## Gibberish
+
+> **Origin:** `{artifact_path}`
+> **Artifact type:** {type_note}
+
+{seed_body}
+
+---
+
+## Context
+
+<!-- What situation or constraint led to this decision or stance? -->
+
+---
+
+## Reasoning
+
+<!-- The structured argument: why this made sense given what was known. -->
+
+---
+
+## Trade-offs Accepted
+
+<!-- What was consciously given up or deferred? -->
+
+---
+
+## Constraints
+
+<!-- Hard limits — technical, legal, org, or resource — that shaped this decision. -->
+
+---
+
+## Secondary Considerations
+
+<!-- Adjacent factors, known risks, or open questions that did not block the decision but are worth tracking. -->
+
+---
+
+## Revisit Trigger
+
+<!-- Under what conditions should this rationalization be challenged? -->
+"""
+
+        write_err = write_file(out_path, file_content)
+        if write_err:
+            return self.send_error_json(400, write_err)
+
+        self.send_json(200, {
+            "ok": True,
+            "path": out_path,
+            "artifact_type": artifact_type
+        })
+
+
     def do_POST(self):
         if self._reject_cross_origin():
             return
@@ -1903,349 +2245,60 @@ class PrismHandler(http.server.BaseHTTPRequestHandler):
                 "private": is_private
             })
 
-        elif path == "/requirements/from-genesis":
+        elif path == "/lenses/from-seed":
+            # R-02: the ONE lens-generation route. {lens, seed} — the lens is
+            # a FIELD, not a route shape. The lens-welded routes below are
+            # retired (410 with a pointer) for one release window, then delete.
             body = self.read_body()
             if not body:
                 return self.send_error_json(400, "Invalid JSON")
-
-            title         = body.get("title", "").strip()
-            artifact_path = body.get("artifact_path", "").strip()
-            if not title or not artifact_path:
-                return self.send_error_json(400, "title and artifact_path required")
-            # T-01: the outcome delta — "what must now be possible downstream
-            # that isn't today?". The Desk requires it before lens commitment;
-            # the API persists it when given (other callers may create lenses
-            # without one — the desk is where the requirement lives). It is
-            # the Checkpoint-A ratification object and the measurable at
-            # test-light time (lenscraft/01-grind-loop.md).
-            outcome_delta = (body.get("outcome_delta") or "").strip()
-            delta_fm      = f"**Outcome delta:** {outcome_delta}\n" if outcome_delta else ""
-            # O-03: the desk gate (delta + interrogation) has exactly one
-            # bypass — the "I'm sure — pick for me" override. A lens opened
-            # through it carries the honest mark, logged here.
-            unratified    = bool(body.get("unratified"))
-            unratified_fm = ('**Ratification:** unratified — the desk gate (outcome delta + '
-                             'interrogation) was bypassed by override.\n') if unratified else ""
-
-            artifact_content, err = read_file(artifact_path)
-            if err:
-                return self.send_error_json(404, err)
-
-            meta          = parse_frontmatter(artifact_content)
-            artifact_type = meta.get("type", "unknown").lower()
-
-            SUPPORTED = {"formatted", "unordered", "dictation"}
-            TYPE_LABELS = {
-                "formatted":   "Formatted or Ordered Text",
-                "unordered":   "Unordered Text",
-                "dictation":   "Dictation",
-                "media":       "Media",
-                "application": "Application Specific",
-                "code":        "Code",
-            }
-
-            if artifact_type not in SUPPORTED:
-                label = TYPE_LABELS.get(artifact_type, artifact_type.title())
-                return self.send_json(200, {
-                    "ok": False,
-                    "unsupported": True,
-                    "artifact_type": label,
-                    "message": f"Requirement from {label} not yet available"
-                })
-
-            # Extract the raw body — content after the second "---" divider
-            lines = artifact_content.splitlines()
-            dash_count, genesis_start = 0, 0
-            for i, line in enumerate(lines):
-                if line.strip() == "---":
-                    dash_count += 1
-                    if dash_count == 2:
-                        genesis_start = i + 1
-                        break
-            genesis_body = "\n".join(lines[genesis_start:]).strip()
-            # Strip the trailing annotation sections (Observations etc.)
-            for marker in ["## Observations", "## Interpretations", "## Hypotheses", "## Assumptions"]:
-                if marker in genesis_body:
-                    genesis_body = genesis_body[:genesis_body.index(marker)].strip()
-
-            date_str   = datetime.now(timezone.utc).strftime("%Y-%m-%d")
-            safe_title = re.sub(r"[^\w\-]", "-", title.lower())[:40].strip("-")
-            req_path   = f"requirements/{date_str}-{safe_title}.md"
-
-            type_note = {
-                "formatted": "Formatted / ordered text",
-                "unordered": "Unordered text",
-                "dictation": "Dictation → unordered text",
-            }[artifact_type]
-
-            req_content = f"""# {title}
-
-**Status:** draft
-**Priority:** must
-**Created:** {date_str}
-**Last updated:** {date_str}
-**Source:** [{artifact_path}]({artifact_path})
-{delta_fm}{unratified_fm}
----
-
-## Genesis
-
-> **Origin:** `{artifact_path}`
-> **Artifact type:** {type_note}
-
-{genesis_body}
-
----
-
-## Problem Statement
-
-<!-- Distill the Genesis above into one clear sentence. -->
-
----
-
-## User Stories
-
-<!-- As a [persona], I want to [action], so that [outcome]. -->
-
--
-
----
-
-## Acceptance Criteria
-
-<!-- Gherkin format: Given / When / Then -->
-
-```
-Given
-When
-Then
-```
-
----
-
-## Dependencies & Assumptions
-
-| Item | Type | Notes |
-|---|---|---|
-| | dependency | |
-
----
-
-## Open Questions
-
-<!-- Blockers that must be resolved before this can be approved. -->
-
--
-"""
-            write_err = write_file(req_path, req_content)
-            if write_err:
-                return self.send_error_json(400, write_err)
-
-            self.send_json(200, {
-                "ok": True,
-                "path": req_path,
-                "artifact_type": artifact_type
-            })
-
-        elif path in ("/hypotheses/from-epiphany", "/rationalizations/from-gibberish"):
-            body = self.read_body()
-            if not body:
-                return self.send_error_json(400, "Invalid JSON")
-
-            title         = body.get("title", "").strip()
-            artifact_path = body.get("artifact_path", "").strip()
-            if not title or not artifact_path:
-                return self.send_error_json(400, "title and artifact_path required")
-            # T-01: see /requirements/from-genesis — the outcome delta is the
-            # Checkpoint-A ratification object and the test-light measurable.
-            # O-03: the override is the only bypass past the desk gate; a lens
-            # opened through it carries the honest unratified mark.
-            outcome_delta = (body.get("outcome_delta") or "").strip()
-            delta_fm      = f"**Outcome delta:** {outcome_delta}\n" if outcome_delta else ""
-            unratified    = bool(body.get("unratified"))
-            unratified_fm = ('**Ratification:** unratified — the desk gate (outcome delta + '
-                             'interrogation) was bypassed by override.\n') if unratified else ""
-
-            artifact_content, err = read_file(artifact_path)
-            if err:
-                return self.send_error_json(404, err)
-
-            meta          = parse_frontmatter(artifact_content)
-            artifact_type = meta.get("type", "unknown").lower()
-
-            SUPPORTED = {"formatted", "unordered", "dictation"}
-            TYPE_LABELS = {
-                "formatted":   "Formatted or Ordered Text",
-                "unordered":   "Unordered Text",
-                "dictation":   "Dictation",
-                "media":       "Media",
-                "application": "Application Specific",
-                "code":        "Code",
-            }
-            TYPE_NOTE = {
-                "formatted": "Formatted / ordered text",
-                "unordered": "Unordered text",
-                "dictation": "Dictation → unordered text",
-            }
-
-            if artifact_type not in SUPPORTED:
-                label    = TYPE_LABELS.get(artifact_type, artifact_type.title())
-                lens_map = {
-                    "/hypotheses/from-epiphany":       "Hypothesis",
-                    "/rationalizations/from-gibberish":"Rationalization",
-                }
-                noun = lens_map[path]
-                return self.send_json(200, {
-                    "ok": False,
-                    "unsupported": True,
-                    "artifact_type": label,
-                    "message": f"{noun} from {label} not yet available"
-                })
-
-            # Extract raw body — content after the second "---" divider
-            lines = artifact_content.splitlines()
-            dash_count, seed_start = 0, 0
-            for i, line in enumerate(lines):
-                if line.strip() == "---":
-                    dash_count += 1
-                    if dash_count == 2:
-                        seed_start = i + 1
-                        break
-            seed_body = "\n".join(lines[seed_start:]).strip()
-            for marker in ["## Observations", "## Interpretations", "## Hypotheses", "## Assumptions"]:
-                if marker in seed_body:
-                    seed_body = seed_body[:seed_body.index(marker)].strip()
-
-            date_str   = datetime.now(timezone.utc).strftime("%Y-%m-%d")
-            safe_title = re.sub(r"[^\w\-]", "-", title.lower())[:40].strip("-")
-            type_note  = TYPE_NOTE[artifact_type]
-
-            if path == "/hypotheses/from-epiphany":
-                out_path = f"hypotheses/{date_str}-{safe_title}.md"
-                file_content = f"""# Hypothesis: {title}
-
-**Status:** candidate
-**Confidence:** 0.0
-**Created:** {date_str}
-**Last updated:** {date_str}
-**Source:** [{artifact_path}]({artifact_path})
-{delta_fm}{unratified_fm}
----
-
-## Epiphany
-
-> **Origin:** `{artifact_path}`
-> **Artifact type:** {type_note}
-
-{seed_body}
-
----
-
-## The Belief
-
-> In one sentence: what do we believe is true?
-
----
-
-## Risk Areas
-
-### Value
-**Evidence for:**
-**Evidence against:**
-**Open questions:**
-
-### Usability
-**Evidence for:**
-**Evidence against:**
-**Open questions:**
-
-### Feasibility
-**Evidence for:**
-**Evidence against:**
-**Open questions:**
-
-### Viability
-**Evidence for:**
-**Evidence against:**
-**Open questions:**
-
----
-
-## What Would Promote This
-
-## What Would Demote This
-
-## Evidence Log
-
-| Date | Type | Summary | Provenance |
-|---|---|---|---|
-| | observation | | |
-"""
-
-            else:  # /rationalizations/from-gibberish
-                out_path = f"rationalizations/{date_str}-{safe_title}.md"
-                file_content = f"""# {title}
-
-**Status:** draft
-**Type:** {artifact_type}
-**Created:** {date_str}
-**Last updated:** {date_str}
-**Source:** [{artifact_path}]({artifact_path})
-{delta_fm}{unratified_fm}
----
-
-## Gibberish
-
-> **Origin:** `{artifact_path}`
-> **Artifact type:** {type_note}
-
-{seed_body}
-
----
-
-## Context
-
-<!-- What situation or constraint led to this decision or stance? -->
-
----
-
-## Reasoning
-
-<!-- The structured argument: why this made sense given what was known. -->
-
----
-
-## Trade-offs Accepted
-
-<!-- What was consciously given up or deferred? -->
-
----
-
-## Constraints
-
-<!-- Hard limits — technical, legal, org, or resource — that shaped this decision. -->
-
----
-
-## Secondary Considerations
-
-<!-- Adjacent factors, known risks, or open questions that did not block the decision but are worth tracking. -->
-
----
-
-## Revisit Trigger
-
-<!-- Under what conditions should this rationalization be challenged? -->
-"""
-
-            write_err = write_file(out_path, file_content)
-            if write_err:
-                return self.send_error_json(400, write_err)
-
-            self.send_json(200, {
-                "ok": True,
-                "path": out_path,
-                "artifact_type": artifact_type
+            lens = (body.get("lens") or "").strip().lower()
+            if lens not in ("requirements", "hypotheses", "rationalizations"):
+                return self.send_error_json(400,
+                    "lens must be one of: requirements, hypotheses, rationalizations")
+            seed = (body.get("seed") or "").strip()
+            if not seed:
+                return self.send_error_json(400,
+                    "seed required — the path of the ingested seed artifact")
+            if not (body.get("title") or "").strip():
+                # {lens, seed} is the whole contract: derive the title from the
+                # seed document's H1, else its filename stem.
+                seed_content, seed_err = read_file(seed)
+                if seed_err:
+                    return self.send_error_json(404, seed_err)
+                m = re.search(r"^#\s+(.+)$", seed_content, re.M)
+                body["title"] = (m.group(1).strip() if m
+                                 else seed.rsplit("/", 1)[-1][:-3])
+            body["artifact_path"] = seed
+            if lens == "requirements":
+                return self._generate_requirements(body)
+            return self._generate_hypothesis_or_rationalization(lens, body)
+
+        elif path in ("/requirements/from-genesis",
+                      "/hypotheses/from-epiphany",
+                      "/rationalizations/from-gibberish"):
+            # R-02: RETIRED for one release window — 410 with a pointer to the
+            # generic route, then delete. Lens identity no longer bakes into
+            # the route shape (chrome disease in API form).
+            # The body is CONSUMED before answering: this server speaks
+            # HTTP/1.1 and proxies pool connections, so an unread request
+            # body would desynchronise the next request on that connection
+            # (its bytes would land on the next request line).
+            try:
+                _len = int(self.headers.get("Content-Length", 0))
+                if _len > 0:
+                    self.rfile.read(_len)
+            except (ValueError, OSError):
+                pass
+            return self.send_json(410, {
+                "ok": False,
+                "gone": True,
+                "retired": True,
+                "message": ("POST " + path + " is retired — lens identity no "
+                            "longer bakes into the route shape. Use "
+                            "POST /lenses/from-seed with {\"lens\": \""
+                            + path.strip("/").split("/")[0] + "\", \"seed\": \"<ingested "
+                            "artifact path>\"} instead."),
             })
 
         elif path == "/adjudicate":

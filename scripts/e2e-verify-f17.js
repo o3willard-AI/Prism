@@ -65,7 +65,13 @@ const read = (p) => fs.readFileSync(p, 'utf8');
   check('LENS_CONFIGS survives (the desk and runners need it)',
         /const LENS_CONFIGS = \{/.test(app));
   check('the desk still creates lenses', /deskLensDoor\(/.test(app)
-        && /apiPost\(cfg\.endpoint/.test(app));
+        && /apiPost\(cfg\.endpoint/.test(app)
+        && /apiPost\(cfg\.endpoint, \{ lens: lensKey/.test(app));
+  // R-02: the lens-welded generation routes are retired — the app must not
+  // call them anywhere (the API answers 410 with a pointer for one release
+  // window, then they are deleted).
+  check('no lens-welded generation route is called anymore',
+        !/from-genesis|from-epiphany|from-gibberish/.test(app));
 
   // The lens views are for working lenses, not creating them. Since R-01
   // there is ONE parameterized browser (LensBrowser) for all three views,
