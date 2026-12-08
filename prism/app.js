@@ -91,8 +91,7 @@ const VIEW_TITLES = {
   ledger: 'Emissions Ledger',
   hypotheses: 'Hypotheses',
   requirements: 'Requirements',
-  rationalizations: 'Rationalizations',
-  'workflow-chat': 'Workflow', editor: 'Editor'
+  rationalizations: 'Rationalizations'
 };
 
 // O-01: the three founding lens views are deep-link aliases of the Lens
@@ -285,7 +284,14 @@ async function renderView(view) {
     else if (view === 'knowledge')    await renderKnowledge(area);
     else if (view === 'workflows')    await renderWorkflows(area);
     else if (view in LENS_CONFIGS)        await renderLensBrowser(area, view);
-    else if (view === 'workflow-chat')    renderWorkflowChat(area);
+    // R-05: the orphan 'workflow-chat' view is DELETED, not surfaced. The chat
+    // is entered through the crafting flow (desk submit, interrogation
+    // handoff, resume) — each with a real artifact and config. A bare chat
+    // view had no nav entry, no row action, and no caller: it existed only to
+    // be deep-linked into, and doing so WIPED the live session into an empty
+    // generic one. F15 precedent: a view with neither a nav entry nor a row
+    // action is a defect. The deep link now answers with the honest empty
+    // state below, like every other retired view.
     else area.innerHTML = `<div class="empty-state"><p>View not found.</p></div>`;
   } catch (e) {
     area.innerHTML = `<div class="card" style="color:#dc2626">⚠️ ${e.message}</div>`;
