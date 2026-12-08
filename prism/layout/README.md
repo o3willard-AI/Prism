@@ -27,7 +27,7 @@ Change `href` to point to a different layout file:
 | Selector | What it controls |
 |---|---|
 | `#sidebar` | Left navigation panel — width, position, scroll |
-| `.sidebar-logo` | Logo / branding block at top of sidebar |
+| `.sidebar-brand` | Compact brand mark at top of sidebar (R-04) |
 | `.sidebar-section` | Nav group container within sidebar |
 | `.nav-item` | Individual navigation link row |
 | `#main` | Right-hand content shell |

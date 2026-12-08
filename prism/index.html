@@ -17,14 +17,13 @@
 
 <!-- ── Sidebar ──────────────────────────────────────────────────────────── -->
 <nav id="sidebar">
-  <div class="sidebar-logo">
-    <h1>◈ Prism</h1>
-    <p>Raw input → focused clarity</p>
+  <!-- R-04: compact brand mark. The pre-F7 logo block (big wordmark +
+       tagline) and the decorative dividers were chrome; the tagline
+       survives as a tooltip, not as furniture. The mobile rail header
+       keeps its old geometry — F6 is closed by design. -->
+  <div class="sidebar-brand" title="Prism — raw input → focused clarity">
+    <span class="sidebar-brand-mark">◈</span><span class="sidebar-brand-name">Prism</span>
   </div>
-
-  </div>
-
-  <div class="sidebar-divider"></div>
 
   <!-- O-02: target order — Desk (default) -> Lens Library -> Knowledge ->
        Workflows. Humans re-enter the desk constantly; they pick lenses
@@ -35,8 +34,6 @@
       <span class="icon">◈</span><span>Crafting Table</span>
     </div>
   </div>
-
-  <div class="sidebar-divider"></div>
 
   <div class="sidebar-section">
     <div class="sidebar-section-label">Thought Lenses</div>
@@ -50,8 +47,6 @@
     </div>
   </div>
 
-  <div class="sidebar-divider"></div>
-
   <div class="sidebar-section">
     <div class="sidebar-section-label">Knowledge Base</div>
     <div class="nav-item" data-view="knowledge" onclick="nav(this)">
@@ -64,8 +59,6 @@
       <span class="icon">📒</span><span>Ledger</span>
     </div>
   </div>
-
-  <div class="sidebar-divider"></div>
 
   <div class="sidebar-section">
     <div class="sidebar-section-label">Workflows</div>
