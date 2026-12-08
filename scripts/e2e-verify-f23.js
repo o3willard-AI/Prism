@@ -152,6 +152,11 @@ print(json.dumps(out))
         /\*\*Confidence threshold:\*\*/.test(app));
   check('a missing thresholds endpoint degrades instead of breaking',
         /An unfilled cache produces no|if \(!lens\) return promptText/.test(app));
+  // T-07: the bars are visible at pick time too — the library rows render
+  // them from the /lenses response, not from static markup.
+  check('the library bars render from /lenses clarity data (T-07)',
+        /data\.clarity/.test(app) && /function _clarityChip/.test(app)
+        && !/lands in T-07/.test(app));
 
   // ── 4. The real UI ──────────────────────────────────────────────────────
   section('Real browser — the value reaches a live prompt');
@@ -220,6 +225,49 @@ print(json.dumps(out))
             /hypotheses/.test(lensDoors) && /requirements/.test(lensDoors)
             && /rationalizations/.test(lensDoors),
             lensDoors);
+
+      // T-07: the F23 bars are visible at PICK TIME too — the Lens Library
+      // rows carry them, rendered from the /lenses response (server-sourced
+      // numbers, one route), advisory only: no control, nothing to confirm.
+      await page.goto(FRONT + '/prism/?view=library');
+      await page.waitFor('document.querySelector("#lens-library .record-row")', 10000, 'library');
+      await sleep(600);
+      const libBars = JSON.parse(await page.eval(`(() => {
+        const out = {};
+        for (const r of document.querySelectorAll('#lens-library .record-row')) {
+          const b = r.querySelector('.clarity-bar');
+          out[(r.querySelector('.rr-title') || {textContent:''}).textContent.trim().toLowerCase()] =
+            b ? b.textContent.trim() : null;
+        }
+        return JSON.stringify(out); })()`));
+      check('the library rows carry the clarity bars (T-07)',
+            libBars.requirements === '95%' && libBars.hypotheses === '85%'
+            && libBars.rationalizations === '85%', JSON.stringify(libBars));
+      check('they render from /lenses data, not static markup (T-07)',
+            await page.eval(`(async () => {
+              const d = await apiGet('/lenses');
+              return !!(d.clarity && d.clarity.requirements
+                && d.clarity.requirements.threshold === 95
+                && d.clarity.hypotheses.threshold === 85
+                && d.clarity.rationalizations.threshold === 85); })()`));
+      // F31-consistent: advisory, not a classification to act on — the bar
+      // carries no control of its own (the row's own click is navigation).
+      check('the bar is advisory — no control inside it (T-07)',
+            await page.eval(`![...document.querySelectorAll('.clarity-bar')]
+              .some(b => b.querySelector('button, input, select, a'))`));
+      // And the number FOLLOWS the file: change it, the bar follows.
+      setThreshold('requirements-default', 70);
+      await page.goto(FRONT + '/prism/?view=library');
+      await page.waitFor('document.querySelector("#lens-library .record-row")', 10000, 'library');
+      await sleep(600);
+      const reqBar = await page.eval(`(() => {
+        const r = [...document.querySelectorAll('#lens-library .record-row')]
+          .find(x => /Requirement/.test((x.querySelector('.rr-title') || {}).textContent || ''));
+        const b = r && r.querySelector('.clarity-bar');
+        return b ? b.textContent.trim() : null; })()`);
+      check('changing the config to 70% reaches the library bar (T-07)',
+            reqBar === '70%', String(reqBar));
+      setThreshold('requirements-default', 95);   // back to shipped for the prompt loop below
 
       // And the number in the prompt is the one for THAT lens.
       const hyp = await firstPrompt('hypotheses');

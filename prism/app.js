@@ -1931,7 +1931,7 @@ async function renderLensLibrary(area) {
                    (data.capability || {})[lens]?.demand,
                    (data.capability || {})[lens]?.capability,
                    (data.capability || {})[lens]?.warning)}
-        <span class="clarity-slot" data-lens="${escHtml(lens)}" title="Clarity bar — lands in T-07"></span>
+        ${_clarityChip((data.clarity || {})[lens])}
         <span class="badge" style="font-size:11px">Open →</span>
       </div>`;
   }).join('');
@@ -2086,6 +2086,24 @@ async function _ledgerOpenEntry(path) {
 
 function _lensRowTitle(name) {
   return name.replace(/^\d{4}-\d{2}-\d{2}-/, '').replace(/-/g, ' ').replace(/\.md$/, '');
+}
+
+// T-07: the clarity bar on library rows — the F23 confidence threshold, at
+// pick time. F31-consistent BY CONSTRUCTION: it is an advisory indicator,
+// rendered from the /lenses response (server-sourced numbers, one route —
+// the same response the capability chip reads), never a control: no input,
+// no confirm, nothing the human must act on. No data -> no bar, the honest
+// state (like the capability chip).
+function _clarityChip(info) {
+  if (!info || typeof info.threshold !== 'number') return '';
+  const configured = info.source === 'config';
+  const pct = Math.max(0, Math.min(100, Math.round(info.threshold)));
+  const tip = `Clarity bar ${pct}% — the agent stops asking below this confidence level `
+            + `(${configured ? 'set by you' : 'Prism default'}). Advisory only — nothing to confirm.`;
+  return `<span class="clarity-slot clarity-bar" title="${escHtml(tip)}">
+    <span class="clarity-bar-track" aria-hidden="true"><span class="clarity-bar-fill" style="width:${pct}%"></span></span>
+    <span class="clarity-bar-pct">${pct}%</span>
+  </span>`;
 }
 
 // T-03: the MATCH / MISMATCH chip. The verdict is ALWAYS the server's —
