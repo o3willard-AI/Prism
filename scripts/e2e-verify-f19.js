@@ -122,6 +122,22 @@ const sleep = (ms) => new Promise(r => setTimeout(r, ms));
           !(await page.eval('[...document.querySelectorAll(".sidebar-section-label")]'
                             +'.some(l=>l.textContent.trim()==="Enlighten")')));
 
+    // R-04: sidebar chrome reduction — compact brand mark, dividers gone,
+    // and the nav still WORKS (parity is functional, not just visual).
+    check('the sidebar carries the compact brand mark (R-04)',
+          await page.eval(`(() => { const b = document.querySelector('.sidebar-brand');
+            return !!b && b.textContent.includes('◈') && b.textContent.includes('Prism'); })()`));
+    check('the pre-F7 tagline is gone from the DOM (R-04)',
+          !(await page.eval('document.body.textContent.includes("Raw input → focused clarity")')));
+    check('the decorative dividers are gone (R-04)',
+          (await page.eval('document.querySelectorAll(".sidebar-divider").length')) === 0);
+    await page.eval(`document.querySelector('[data-view="library"]').click()`);
+    await sleep(700);
+    check('a real nav click still switches the view (desktop parity)',
+          (await page.eval('document.getElementById("topbar-title").textContent')) === 'Lens Library');
+    await page.eval(`document.querySelector('[data-view="dashboard"]').click()`);
+    await sleep(700);
+
     // ── 3. Desk renders ──────────────────────────────────────────────────
     section('Crafting Table');
     check('textarea present', await page.eval('!!document.getElementById("desk-content")'));
