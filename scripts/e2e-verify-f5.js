@@ -81,6 +81,9 @@ const TOKEN = 'f5xqz' + Date.now().toString(36);   // unique, cannot collide wit
 const TOKEN2 = 'auxword' + Date.now().toString(36);
 const REQ = `requirements/2026-08-24-f5test-${TOKEN}.md`;
 const TMPL = `requirements/_f5test-${TOKEN}.md`;   // underscore-prefixed: must be excluded
+// T-08: a second LENS with a DIFFERENT status, so lens:/status: filters have
+// something to separate — requirements/draft vs hypotheses/active.
+const HYP = `hypotheses/2026-08-24-f5test-${TOKEN}.md`;
 // Generic (non-lens) hit lives in ingestion/unprocessed — exercises the same
 // fallback routing as emissions/prompts, and is deletable via the API.
 const EMI = `ingestion/unprocessed/2026-08-24-f5test-${TOKEN}.md`;
@@ -91,10 +94,12 @@ const EMI = `ingestion/unprocessed/2026-08-24-f5test-${TOKEN}.md`;
 
   // ── Seed real searchable content through the real API ────────────────────
   const reqDoc = `**Name:** f5-test-req\n**Status:** draft\n\n---\n\nThe ${TOKEN} capability ships with ${TOKEN2} support.`;
+  const hypDoc = `**Name:** f5-test-hyp\n**Status:** active\n\n---\n\nA hypothesis carrying ${TOKEN} forward.`;
   const emiDoc = `**Name:** f5-test-generic\n\n---\n\nRaw artifact carrying ${TOKEN} forward.`;
   const pauseDoc = `sidecar holding ${TOKEN} must stay hidden`;
   const tmplDoc = `template holding ${TOKEN} must stay hidden`;
   await apiPost('/prism/api/file', { path: REQ, content: reqDoc });
+  await apiPost('/prism/api/file', { path: HYP, content: hypDoc });
   await apiPost('/prism/api/file', { path: EMI, content: emiDoc });
   await apiPost('/prism/api/file', { path: REQ.replace(/\.md$/, '-pause.md'), content: pauseDoc });
   await apiPost('/prism/api/file', { path: TMPL, content: tmplDoc });
@@ -205,7 +210,68 @@ const EMI = `ingestion/unprocessed/2026-08-24-f5test-${TOKEN}.md`;
   check('highlight escapes HTML in results', !hl.includes('<script>') && hl.includes('&lt;'));
 
   // ── Cleanup seeded files ─────────────────────────────────────────────────
-  for (const p of [REQ, EMI, REQ.replace(/\.md$/, '-pause.md'), TMPL]) {
+  // ── 10) T-08: search filters — lens:/status: syntax + chips, client-side ──
+  // The backend contract is untouched: the filter tokens never reach /search;
+  // the response is filtered here over the results.
+  const parsed = run(`_searchParseQuery(${JSON.stringify('foo lens:hypotheses status:ACTIVE bar lens:requirements')})`);
+  check('the query parser splits terms from filters (T-08)',
+    JSON.stringify(parsed.terms) === JSON.stringify(['foo', 'bar']) &&
+    JSON.stringify(parsed.lens) === JSON.stringify(['hypotheses', 'requirements']) &&
+    JSON.stringify(parsed.status) === JSON.stringify(['active']),
+    JSON.stringify(parsed));
+
+  async function filtered(q) {
+    run('openSearchPalette()');
+    byId['search-input'].value = q;
+    await run(`_searchRunQuery(${JSON.stringify(q)})`);
+    await sleep(250);
+    return run(`JSON.stringify(_search.results.map(r => r.path))`);
+  }
+  check('lens: filter keeps only that lens (T-08)',
+    JSON.parse(await filtered(`${TOKEN} lens:hypotheses`)).join() === HYP);
+  check('status: filter keeps only that status (T-08)',
+    JSON.parse(await filtered(`${TOKEN} status:draft`)).join() === REQ);
+  check('the filters COMPOSE — both active at once (T-08)',
+    JSON.parse(await filtered(`${TOKEN} lens:requirements status:draft`)).join() === REQ);
+  check('and compose honestly when nothing matches (T-08)',
+    JSON.parse(await filtered(`${TOKEN} lens:hypotheses status:draft`)).length === 0);
+  check('multiple tokens in one dimension are OR (T-08)',
+    JSON.parse(await filtered(`${TOKEN} lens:requirements lens:hypotheses`)).sort().join() === [REQ, HYP].sort().join());
+  run('openSearchPalette()');
+  byId['search-input'].value = 'lens:hypotheses status:active';
+  await run(`_searchRunQuery('lens:hypotheses status:active')`);
+  await sleep(250);
+  check('filters with no words state the truth instead of faking a scan (T-08)',
+    String(byId['search-results'].innerHTML).includes('add words'));
+
+  // Chips: lens chips render from /lenses, status chips from the results at
+  // hand; a chip click rewrites the query's tokens — one mechanism.
+  run('openSearchPalette()');
+  byId['search-input'].value = TOKEN;
+  await run(`_searchRunQuery(${JSON.stringify(TOKEN)})`);
+  await sleep(500);   // the chips fetch /lenses once, async
+  const chipsHtml = String(byId['search-chips'].innerHTML);
+  check('the palette renders lens chips from /lenses (T-08)',
+    /lens:requirements/.test(chipsHtml) && /lens:hypotheses/.test(chipsHtml) &&
+    /lens:rationalizations/.test(chipsHtml), chipsHtml.slice(0, 120));
+  check('and status chips from the results at hand (T-08)',
+    /status:draft/.test(chipsHtml) && /status:active/.test(chipsHtml), chipsHtml.slice(0, 120));
+  run(`_searchToggleFilter('lens', 'hypotheses')`);
+  await sleep(500);
+  check('a chip click rewrites the query tokens (T-08)',
+    byId['search-input'].value.includes('lens:hypotheses'), byId['search-input'].value);
+  check('and filters the results through the same path (T-08)',
+    JSON.parse(run(`JSON.stringify(_search.results.map(r => r.path))`)).join() === HYP);
+  check('the active chip is marked on (T-08)',
+    /class="search-chip on"[^>]*title="Remove the lens:hypotheses filter">lens:hypotheses/.test(chipsHtmlOn()));
+  function chipsHtmlOn() { return String(byId['search-chips'].innerHTML); }
+  run(`_searchToggleFilter('lens', 'hypotheses')`);
+  await sleep(500);
+  check('clicking it again removes the token (T-08)',
+    !byId['search-input'].value.includes('lens:hypotheses'), byId['search-input'].value);
+  run('closeSearchPalette()');
+
+  for (const p of [REQ, HYP, EMI, REQ.replace(/\.md$/, '-pause.md'), TMPL]) {
     await fetch(FRONT + '/prism/api/file?path=' + encodeURIComponent(p), { method: 'DELETE' });
   }
 

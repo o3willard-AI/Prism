@@ -139,7 +139,7 @@ const _SEARCH_FALLBACK = { icon: '📄', view: 'knowledge', open: p => openFile(
 const _SEARCH_ICONS = { emissions: '⬡', prompts: '📝', ingestion: '📂', decisions: '🧭',
   archive: '🗄', experiments: '🧪', maintenance: '🔧', source: '📦', stakeholders: '👥' };
 
-let _search = { results: [], sel: 0, timer: null, open: false };
+let _search = { results: [], raw: [], sel: 0, timer: null, open: false, lenses: null };
 
 function openSearchPalette() {
   const overlay = document.getElementById('search-overlay');
@@ -156,7 +156,33 @@ function closeSearchPalette() {
   document.getElementById('search-overlay').style.display = 'none';
   _search.open = false;
   _search.results = [];
+  _search.raw = [];
   _search.sel = 0;
+}
+
+// T-08: query syntax — `lens:<name>` and `status:<value>` tokens filter the
+// /search results CLIENT-SIDE. The backend contract is untouched: the filter
+// tokens are stripped before the request, the remaining words go to /search
+// as plain terms, and the response is filtered here. Multiple tokens in one
+// dimension are OR; the dimensions compose (AND). Chips and syntax are two
+// views of the same state — a chip click rewrites the input's tokens.
+function _searchParseQuery(q) {
+  const terms = [], lens = [], status = [];
+  for (const tok of (q || '').split(/\s+/).filter(Boolean)) {
+    const m = tok.match(/^(lens|status):(.+)$/i);
+    if (!m) { terms.push(tok); continue; }
+    const val = m[2].toLowerCase();
+    if (!val) continue;
+    if (m[1].toLowerCase() === 'lens') { if (!lens.includes(val)) lens.push(val); }
+    else if (!status.includes(val)) status.push(val);
+  }
+  return { terms, lens, status };
+}
+
+function _searchMatchesFilters(hit, f) {
+  if (f.lens.length && !f.lens.includes((hit.folder || '').toLowerCase())) return false;
+  if (f.status.length && !f.status.includes((hit.status || '').toLowerCase())) return false;
+  return true;
 }
 
 function _searchOnInput() {
@@ -167,11 +193,20 @@ function _searchOnInput() {
 }
 
 async function _searchRunQuery(q) {
+  const f = _searchParseQuery(q);
   try {
-    const data = await apiGet(`/search?q=${encodeURIComponent(q)}`);
+    // T-08: only the TEXT terms reach /search — the filter tokens are
+    // applied here, over the results. Filters with no words cannot scan
+    // the vault (search needs terms); that is stated, not faked.
+    let raw = [];
+    if (f.terms.length) {
+      const data = await apiGet(`/search?q=${encodeURIComponent(f.terms.join(' '))}`);
+      raw = data.results || [];
+    }
     // Debounce race: a newer query may have replaced us
     if (document.getElementById('search-input').value.trim() !== q) return;
-    _search.results = data.results || [];
+    _search.raw = raw;
+    _search.results = raw.filter(r => _searchMatchesFilters(r, f));
     _search.sel = 0;
     _searchRenderHits(q);
   } catch (e) {
@@ -183,6 +218,8 @@ async function _searchRunQuery(q) {
 function _searchRenderHint() {
   document.getElementById('search-results').innerHTML =
     `<div class="search-empty">Type to search lens files, knowledge, workflows, prompts, and emissions.</div>`;
+  const chips = document.getElementById('search-chips');
+  if (chips) { chips.innerHTML = ''; chips.style.display = 'none'; }
 }
 
 function _searchHighlight(text, terms) {
@@ -197,12 +234,25 @@ function _searchHighlight(text, terms) {
 
 function _searchRenderHits(q) {
   const box = document.getElementById('search-results');
+  _searchRenderChips(q);
+  const f = _searchParseQuery(q);
+  const hasFilters = !!(f.lens.length || f.status.length);
   if (!_search.results.length) {
-    box.innerHTML = `<div class="search-empty">No matches for “${escHtml(q)}” in the vault.</div>`;
+    if (!_search.raw.length && hasFilters && !f.terms.length) {
+      box.innerHTML = `<div class="search-empty">Filters narrow a search — add words to search the vault.</div>`;
+    } else if (_search.raw.length) {
+      box.innerHTML = `<div class="search-empty">${_search.raw.length} match${_search.raw.length === 1 ? '' : 'es'} for “${escHtml(f.terms.join(' '))}”, none pass the filter — adjust or remove a chip.</div>`;
+    } else {
+      box.innerHTML = `<div class="search-empty">No matches for “${escHtml(q)}” in the vault.</div>`;
+    }
     return;
   }
-  const terms = q.toLowerCase().split(/\s+/).filter(Boolean);
-  box.innerHTML = _search.results.map((r, i) => {
+  // Highlight only the TEXT terms — filter tokens are syntax, not content.
+  const terms = f.terms;
+  const filterNote = hasFilters
+    ? `<div class="search-count">${_search.results.length} of ${_search.raw.length} match the filter</div>`
+    : '';
+  box.innerHTML = filterNote + _search.results.map((r, i) => {
     const route = _SEARCH_ROUTE[r.folder] || _SEARCH_FALLBACK;
     const icon = _SEARCH_ROUTE[r.folder] ? route.icon : (_SEARCH_ICONS[r.folder] || route.icon);
     const title = r.name.replace(/^\d{4}-\d{2}-\d{2}-/, '').replace(/-/g, ' ');
@@ -218,6 +268,45 @@ function _searchRenderHits(q) {
       ${_capChip(r.match, r.demand, r.capability)}
     </div>`;
   }).join('');
+}
+
+// T-08: the filter chips. Lens chips render from /lenses (a serviced route —
+// no hardcoded lens list); status chips come from the results at hand, the
+// data the filters act on. A chip click rewrites the query's tokens — the
+// syntax and the chips are one mechanism, not two (F9).
+async function _searchRenderChips(q) {
+  const box = document.getElementById('search-chips');
+  if (!box) return;
+  const f = _searchParseQuery(q);
+  if (!_search.lenses) {
+    try { const d = await apiGet('/lenses'); _search.lenses = Object.keys(d.lenses || {}); }
+    catch (e) { _search.lenses = []; }
+  }
+  const statuses = [...new Set((_search.raw || []).map(r => r.status).filter(Boolean))].sort();
+  const chip = (kind, val, active) =>
+    `<button class="search-chip${active ? ' on' : ''}" `
+    + `onclick="_searchToggleFilter('${kind}','${val}')" `
+    + `title="${active ? 'Remove' : 'Add'} the ${kind}:${val} filter">${kind}:${val}</button>`;
+  let html = '';
+  for (const l of (_search.lenses || [])) html += chip('lens', l, f.lens.includes(l));
+  for (const s of statuses) html += chip('status', s, f.status.includes(s));
+  box.innerHTML = html;
+  box.style.display = html ? 'flex' : 'none';
+}
+
+// T-08: toggle one filter token. The input is the single source of truth —
+// the chip rewrites its tokens and re-runs the query through the normal path.
+function _searchToggleFilter(kind, val) {
+  const input = document.getElementById('search-input');
+  if (!input) return;
+  const f = _searchParseQuery(input.value);
+  const has = kind === 'lens' ? f.lens.includes(val) : f.status.includes(val);
+  const kept = [];
+  if (!has) kept.push(`${kind}:${val}`);
+  for (const l of f.lens) if (!(kind === 'lens' && l === val)) kept.push(`lens:${l}`);
+  for (const s of f.status) if (!(kind === 'status' && s === val)) kept.push(`status:${s}`);
+  input.value = [...f.terms, ...kept].join(' ');
+  _searchOnInput();
 }
 
 function _searchHover(i) {
