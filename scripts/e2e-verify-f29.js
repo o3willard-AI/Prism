@@ -152,16 +152,104 @@ const header = (page) => page.eval(
     check('page 1 is full — 20 of the seeded corpus',
           shown === Math.min(20, files.length), `${shown} rows, ${files.length} total`);
 
-    // ── 3. THE BUG: newest first ──────────────────────────────────────
-    // The staged item is compared against the newest SEEDED item, not "row 1":
-    // seedCorpus writes 45 files within the same second, so "newest first"
-    // among them is decided by mtime at sub-second resolution and the staged
-    // file — written later — must be the single newest of all 46.
-    const first = await page.eval(`(() => {
+    // ── 3. T-06: oldest first — the fog that waited longest is seen first ──
+    // F29's bug was the ABSENCE of a defined order; T-06 defines one with a
+    // purpose. seedCorpus writes 45 files within the same second, so the
+    // staged file — written later — is the single NEWEST of all 46 and,
+    // under oldest-first, lives on the LAST page. One defined order,
+    // asserted both in state and in the DOM.
+    const order = JSON.parse(await page.eval(`(() => {
+      const all = _deskQueue.all;
+      return JSON.stringify({ first: all[0] && all[0].name,
+                              last: all[all.length - 1] && all[all.length - 1].name }); })()`));
+    check('the queue is ordered oldest first (T-06)',
+          order.last === stagedName, `last=${order.last} expected=${stagedName}`);
+    check('the oldest seeded item leads the queue',
+          order.first !== stagedName && /^\d{4}-\d{2}-\d{2}/.test(order.first), order.first);
+    await page.eval(`_deskQueuePage(Math.ceil(_deskQueue.all.length / _deskQueue.per))`);
+    await sleep(700);
+    const lastPageLast = await page.eval(`(() => {
+      const r = [...document.querySelectorAll('.desk-queue-list .desk-continue-row')].pop();
+      return r ? r.dataset.queueName : null; })()`);
+    check('the last page ENDS with the item just staged (DOM agrees — oldest first puts the newest last)',
+          lastPageLast === stagedName, `last=${lastPageLast} expected=${stagedName}`);
+    await page.eval('_deskQueuePage(1)');
+    await sleep(400);
+
+    // ── 3b. T-06: the stale-fog nudge ─────────────────────────────────
+    section('Stale fog (T-06)');
+    // Age ONE seeded item by hand — 10 days — so the nudge has a subject.
+    // mtime is the fact the queue sorts and ages by.
+    const staleName = SEED.files[0];
+    const tenDaysAgo = new Date(Date.now() - 10 * 86400000);
+    fs.utimesSync(path.join(Q, staleName), tenDaysAgo, tenDaysAgo);
+    await page.goto(FRONT + '/prism/');
+    await page.waitFor("document.getElementById('desk-content')", 15000, 'desk');
+    await sleep(2000);
+
+    const firstIsStale = await page.eval(`(() => {
       const r = document.querySelector('.desk-queue-list .desk-continue-row');
       return r ? r.dataset.queueName : null; })()`);
-    check('the item just staged is FIRST — this is the bug that was reported',
-          first === stagedName, `first=${first} expected=${stagedName}`);
+    check('the aged item now leads the queue (oldest first)',
+          firstIsStale === staleName, `${firstIsStale} vs ${staleName}`);
+
+    const staleInfo = await page.eval(`(() => {
+      const r = [...document.querySelectorAll('.desk-queue-list .desk-continue-row')]
+        .find(x => x.dataset.queueName === ${JSON.stringify(staleName)});
+      if (!r) return { found: false };
+      const item = r.closest('.desk-queue-item');
+      const chip = item.querySelector('.desk-queue-age');
+      return { found: true,
+               staleClass: r.classList.contains('desk-queue-stale'),
+               chip: chip ? chip.textContent.trim() : '',
+               door: /Why is this still here/.test(item.textContent),
+               panel: !!item.querySelector('.desk-queue-why') };
+    })()`);
+    check('a >7-day item is emphasised (T-06)',
+          staleInfo.found && staleInfo.staleClass, JSON.stringify(staleInfo));
+    check('and wears its age (T-06)', /10d old/.test(staleInfo.chip), staleInfo.chip);
+    check('the "why is this still here" door is on it (T-06)',
+          staleInfo.door && staleInfo.panel, JSON.stringify(staleInfo));
+    const freshClean = await page.eval(`(() => {
+      const rows = [...document.querySelectorAll('.desk-queue-list .desk-continue-row')];
+      const fresh = rows.filter(x => !x.classList.contains('desk-queue-stale'));
+      return fresh.length > 0
+        && fresh.every(x => !x.closest('.desk-queue-item').querySelector('.desk-queue-why'));
+    })()`);
+    check('a fresh item carries no stale door (the nudge is for waiting fog)', freshClean);
+
+    // The door OPENS a delta-or-discard panel; an empty delta is refused with
+    // guidance; a named delta loads the thought into the desk WITH it — the
+    // same T-01 field, the same single creation path.
+    const stalePath = await page.eval(`(() => {
+      const r = [...document.querySelectorAll('.desk-queue-list .desk-continue-row')]
+        .find(x => x.dataset.queueName === ${JSON.stringify(staleName)});
+      return r ? r.dataset.queuePath : null; })()`);
+    await page.eval(`_deskQueueWhy(${JSON.stringify(stalePath)})`);
+    await sleep(300);
+    check('the door opens the delta-or-discard panel',
+          await page.eval(`(() => { const p = document.querySelector('.desk-queue-why');
+            return !!p && p.style.display !== 'none'; })()`));
+    await page.eval(`_deskQueueKeep(${JSON.stringify(stalePath)})`);
+    await sleep(300);
+    check('an unnamed delta is refused with guidance (not silently kept)',
+          await page.eval(`(() => { const p = document.querySelector('.desk-queue-why');
+            const e = p.querySelector('[id$="-err"]');
+            return !!e && e.style.display !== 'none'; })()`));
+    check('and nothing was loaded into the desk',
+          (await page.eval('document.getElementById("desk-content").value')) === '');
+    const KEEP_DELTA = `the t6 stale-fog keep delta ${SINGLE}`;
+    await page.eval(`(() => {
+      const p = document.querySelector('.desk-queue-why');
+      p.querySelector('input').value = ${JSON.stringify(KEEP_DELTA)};
+    })()`);
+    await page.eval(`_deskQueueKeep(${JSON.stringify(stalePath)})`);
+    await sleep(2500);
+    const kept = JSON.parse(await page.eval(`JSON.stringify({
+      content: document.getElementById('desk-content').value, delta: _desk.delta })`));
+    check('a named delta loads the thought into the desk WITH the delta',
+          kept.delta === KEEP_DELTA, String(kept.delta));
+    check('the thought itself made it to the Table', kept.content.length > 0);
 
     // ── 4. Find it by CONTENT, which is how a person remembers it ─────
     section('Filtering');

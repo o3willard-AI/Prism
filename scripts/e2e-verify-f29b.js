@@ -186,7 +186,7 @@ const rows = (page) => page.eval(
     })()`);
     await page.waitFor(
       `(() => { const h = document.querySelector('[data-queue-count]');
-         return h && /staged · newest first/.test(h.textContent); })()`,
+         return h && /staged · oldest first/.test(h.textContent); })()`,
       15000, 'the filter to clear');
 
     section('Load leads somewhere');

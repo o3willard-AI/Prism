@@ -558,7 +558,9 @@
   .desk-door:disabled { opacity: 0.5; cursor: wait; }
   .desk-continue-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
     padding: 10px 0; border-bottom: 1px solid var(--border); }
-  .desk-continue-row:last-child { border-bottom: none; }
+  /* T-06: rows are wrapped in .desk-queue-item (row + optional delta-or-
+     discard panel), so the separator suppression is item-scoped now. */
+  .desk-queue-item:last-child .desk-continue-row { border-bottom: none; }
   .desk-continue-row:hover { background: var(--bg-tertiary); border-radius: 8px; }
   /* ── The staged queue ────────────────────────────────────────────────
      A queue is read top-down, so it collapses rather than paginates, and it
@@ -615,6 +617,20 @@
   .desk-queue-filter::placeholder { color: var(--text-secondary); }
   .desk-queue-list { overflow-y: auto; flex: 1; min-height: 0; }
   .desk-queue-list .desk-continue-row { padding: 8px 0; }
+
+  /* ── T-06: the stale-fog nudge ────────────────────────────────────────
+     A queued thought waiting longer than a week is emphasised, carries its
+     age, and offers the delta-or-discard door: name the outcome delta that
+     makes it worth keeping, or let the fog go. */
+  .desk-queue-stale { border-left: 3px solid #f59e0b; padding-left: 8px;
+    background: rgba(245, 158, 11, 0.06); border-radius: 6px; }
+  .desk-queue-age { font-size: 10.5px; font-weight: 700; color: #b45309;
+    background: rgba(245, 158, 11, 0.16); border-radius: 999px;
+    padding: 1px 7px; margin-left: 6px; white-space: nowrap; }
+  .desk-queue-why { margin: 2px 0 10px; padding: 10px 12px;
+    border: 1px solid var(--border); border-radius: 8px; background: var(--bg-tertiary); }
+  .desk-queue-why-q { font-size: 12.5px; color: var(--text-secondary); margin-bottom: 8px; }
+  .desk-queue-why-row { display: flex; gap: 8px; align-items: center; margin-top: 8px; flex-wrap: wrap; }
   /* The day is what a person scans for: "was that Tuesday?" */
   .desk-queue-day {
     font-size: 11px; color: var(--text-secondary); flex-shrink: 0;

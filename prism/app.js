@@ -391,17 +391,17 @@ async function renderDesk(area) {
     const list = await apiGet('/list?path=' + encodeURIComponent('ingestion/unprocessed'));
     queued = (list || []).filter(f => f.type === 'file' && f.name.endsWith('.md')
                                      && !f.name.startsWith('_'));
-    // Newest first, by modification time — NOT by filename. Filenames carry a
-    // date but no time and a random id, so two thoughts staged the same day had
-    // no defined order, and sorting by name put the newest one wherever its
-    // random id happened to fall. That was the original bug: you staged a
-    // thought and could not get back to it. Falls back to the name for any
-    // item the server could not stat, so an older API cannot break the desk.
+    // T-06: OLDEST FIRST. The queue is a fog bank: the thought that has been
+    // waiting longest is the one that needs the nudge, so it is the one you
+    // see first. (F29's bug was the ABSENCE of a defined order; this is a
+    // defined order with a purpose.) Modification time is the fact the server
+    // knows — filenames carry a date but no time. Ties (files written in the
+    // same second) fall back to the name, so the order stays deterministic.
     queued.sort((a, b) => {
       const am = Number(a.modified) || 0;
       const bm = Number(b.modified) || 0;
-      if (am && bm && am !== bm) return bm - am;
-      return (b.name || '').localeCompare(a.name || '');
+      if (am && bm && am !== bm) return am - bm;
+      return (a.name || '').localeCompare(b.name || '');
     });
   } catch (e) { /* queue is local and may not exist yet — not an error */ }
 
@@ -419,7 +419,7 @@ async function renderDesk(area) {
         <div class="section-header" style="margin-bottom:10px;align-items:baseline">
           <h3 style="font-size:14px">In the queue</h3>
           <span class="desk-queue-count" data-queue-count>
-            ${queued.length} staged · newest first · local only, never synced
+            ${queued.length} staged · oldest first · local only, never synced
           </span>
         </div>
         <input class="desk-queue-filter" id="desk-queue-filter" type="search"
@@ -765,18 +765,83 @@ function _rawIngestBody(content) {
 // fetched lazily and cached, because pulling 476 files over HTTP on every
 // keystroke would be worse than the bug.
 
+// T-06: the stale-fog nudge. A queued thought older than this many days has
+// been waiting — it gets emphasised and carries the delta-or-discard door.
+const STALE_AFTER_DAYS = 7;
+
+/** How many days old a queued item is: mtime first (the fact the server
+ *  knows — /list reports epoch SECONDS), the filename date as fallback.
+ *  null when neither exists, so an unstatable item is never claimed stale. */
+function _deskQueueAgeDays(f) {
+  let ms = 0;
+  const m = Number(f.modified);
+  if (m) ms = m * 1000;
+  if (!ms) {
+    const d = (f.name || '').match(/^(\d{4})-(\d{2})-(\d{2})/);
+    if (d) ms = Date.parse(d[1] + '-' + d[2] + '-' + d[3] + 'T00:00:00Z');
+  }
+  if (!ms) return null;
+  return Math.floor((Date.now() - ms) / 86400000);
+}
+
 function _deskQueueRow(f) {
   const label = f.name.replace('.md', '').replace(/^\d{4}-\d{2}-\d{2}-/, '').replace(/-/g, ' ');
   const day = (f.name.match(/^\d{4}-\d{2}-\d{2}/) || [''])[0];
-  return `<div class="desk-continue-row" data-queue-path="${escHtml(f.path)}"
-       data-queue-name="${escHtml(f.name)}" data-queue-label="${escHtml(label)}">
-    <span class="desk-queue-day">${escHtml(day)}</span>
-    <span class="desk-queue-label">${escHtml(label)}</span>
-    <button class="btn btn-ghost btn-sm" onclick="_deskLoadQueued('${escHtml(f.path)}')"
-      aria-label="Load this staged thought">Load →</button>
-    <button class="btn btn-ghost btn-sm" onclick="_deskDiscardQueued('${escHtml(f.path)}')"
-      title="Delete from the queue" aria-label="Delete from the queue">🗑</button>
+  // T-06: stale items (> STALE_AFTER_DAYS) get the emphasis, the age chip,
+  // and the "why is this still here" door — delta-or-discard. The door's
+  // actions ride the SERVED routes the row already uses (GET /file to load,
+  // DELETE /file to discard) — F8: nothing renders that cannot act.
+  const age = _deskQueueAgeDays(f);
+  const stale = age !== null && age > STALE_AFTER_DAYS;
+  const wid = 'why-' + f.path.replace(/[^a-z0-9]/gi, '_');
+  return `<div class="desk-queue-item" data-queue-path="${escHtml(f.path)}">
+    <div class="desk-continue-row${stale ? ' desk-queue-stale' : ''}"
+         data-queue-path="${escHtml(f.path)}" data-queue-name="${escHtml(f.name)}" data-queue-label="${escHtml(label)}">
+      <span class="desk-queue-day">${escHtml(day)}${
+        stale ? ` <span class="desk-queue-age" title="Waiting ${age} days">${age}d old</span>` : ''}</span>
+      <span class="desk-queue-label">${escHtml(label)}</span>
+      ${stale ? `<button class="btn btn-ghost btn-sm" onclick="_deskQueueWhy('${escHtml(f.path)}')"
+          title="This thought has been waiting — name a delta to keep it, or let the fog go">
+          ❓ Why is this still here?</button>` : ''}
+      <button class="btn btn-ghost btn-sm" onclick="_deskLoadQueued('${escHtml(f.path)}')"
+        aria-label="Load this staged thought">Load →</button>
+      <button class="btn btn-ghost btn-sm" onclick="_deskDiscardQueued('${escHtml(f.path)}')"
+        title="Delete from the queue" aria-label="Delete from the queue">🗑</button>
+    </div>
+    ${stale ? `<div class="desk-queue-why" id="${wid}" style="display:none">
+      <div class="desk-queue-why-q">Why is this still here? Name the outcome delta
+        that makes it worth keeping — or discard it and let the fog go.</div>
+      <input type="text" class="form-input" id="${wid}-delta"
+        placeholder="e.g. The team can decide X without waiting on Y…"
+        onkeydown="if(event.key==='Enter')_deskQueueKeep('${escHtml(f.path)}')">
+      <div class="desk-queue-why-row">
+        <button class="btn btn-sm" onclick="_deskQueueKeep('${escHtml(f.path)}')">Keep it — load with this delta</button>
+        <button class="btn btn-ghost btn-sm" onclick="_deskDiscardQueued('${escHtml(f.path)}')">Discard</button>
+        <span id="${wid}-err" style="display:none;color:#dc2626;font-size:12px">Name the delta first — that is what makes it worth keeping.</span>
+      </div>
+    </div>` : ''}
   </div>`;
+}
+
+/** T-06: open/close the delta-or-discard panel on a stale row. */
+function _deskQueueWhy(path) {
+  const panel = document.getElementById('why-' + path.replace(/[^a-z0-9]/gi, '_'));
+  if (!panel) return;
+  panel.style.display = panel.style.display === 'none' ? 'block' : 'none';
+}
+
+/** T-06 delta-or-discard: "keep" means the delta rides into the desk and the
+ *  thought goes through the ONE creation path (deskSubmit -> /lenses/from-seed
+ *  with outcome_delta). The queue file itself is never rewritten: the fog
+ *  leaves the queue by becoming a lens, or by being discarded. */
+async function _deskQueueKeep(path) {
+  const wid = 'why-' + path.replace(/[^a-z0-9]/gi, '_');
+  const el = document.getElementById(wid + '-delta');
+  const err = document.getElementById(wid + '-err');
+  const delta = ((el && el.value) || '').trim();
+  if (!delta) { if (err) err.style.display = 'inline'; return; }
+  if (err) err.style.display = 'none';
+  await _deskLoadQueued(path, delta);
 }
 
 async function _deskQueueBody(path) {
@@ -842,7 +907,7 @@ async function _deskQueueFilter(q) {
   if (countEl) {
     countEl.textContent = _deskQueue.filter
       ? `${total} of ${all.length} match “${_deskQueue.filter}” · local only, never synced`
-      : `${all.length} staged · newest first · local only, never synced`;
+      : `${all.length} staged · oldest first · local only, never synced`;
   }
 
   const pager = document.getElementById('desk-queue-pager');
@@ -876,7 +941,7 @@ async function _deskQueueMatches(needle, token) {
     const bodies = await Promise.all(slice.map(f => _deskQueueBody(f.path)));
     slice.forEach((f, n) => { if (bodies[n].includes(needle)) hits.push(f); });
   }
-  // Keep the queue's newest-first order rather than name-then-content order.
+  // Keep the queue's oldest-first order rather than name-then-content order.
   const order = new Map(all.map((f, n) => [f.path, n]));
   return hits.sort((a, b) => (order.get(a.path) ?? 0) - (order.get(b.path) ?? 0));
 }
@@ -943,12 +1008,14 @@ function _deskQueueSetPer(v) {
   _deskQueueFilter(_deskQueue.filter);
 }
 
-async function _deskLoadQueued(path) {
+async function _deskLoadQueued(path, delta = '') {
   try {
     const { content } = await apiGet('/file?path=' + encodeURIComponent(path));
     const raw = _rawIngestBody(content);
     const name = path.split('/').pop().replace(/^\d{4}-\d{2}-\d{2}-/,'').replace(/\.md$/,'');
-    _desk = { content: raw, type: 'unordered', lens: null, fileLoaded: name, unratified: false };
+    // T-06: the delta-or-discard door hands its delta straight to the desk —
+    // the same T-01 field, the same single creation path.
+    _desk = { content: raw, type: 'unordered', lens: null, fileLoaded: name, unratified: false, delta: delta || '' };
     document.getElementById('topbar-title').textContent = 'Crafting Table';
     await renderDesk(document.getElementById('content-area'));
     // The old hint was "pick a lens to refract it, or stage it again", which
