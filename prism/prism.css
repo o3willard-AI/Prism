@@ -631,6 +631,17 @@
     border: 1px solid var(--border); border-radius: 8px; background: var(--bg-tertiary); }
   .desk-queue-why-q { font-size: 12.5px; color: var(--text-secondary); margin-bottom: 8px; }
   .desk-queue-why-row { display: flex; gap: 8px; align-items: center; margin-top: 8px; flex-wrap: wrap; }
+
+  /* ── T-07: the clarity bar on library rows ────────────────────────────
+     The F23 confidence threshold at pick time: a meter + the number.
+     Advisory only — no control, nothing to confirm (F31-consistent). */
+  .clarity-bar { display: inline-flex; align-items: center; gap: 6px; }
+  .clarity-bar-track { width: 54px; height: 6px; border-radius: 999px;
+    background: var(--bg-tertiary); border: 1px solid var(--border);
+    overflow: hidden; display: inline-block; }
+  .clarity-bar-fill { display: block; height: 100%; background: var(--accent);
+    border-radius: 999px; }
+  .clarity-bar-pct { font-size: 11px; font-weight: 600; color: var(--text-secondary); }
   /* The day is what a person scans for: "was that Tuesday?" */
   .desk-queue-day {
     font-size: 11px; color: var(--text-secondary); flex-shrink: 0;

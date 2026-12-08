@@ -480,8 +480,21 @@ def list_lenses() -> dict:
     # same capability_check() the /capability route and /agent-invoke warn
     # with, so the chip, the warning and the ledger can never disagree.
     capability = {lens: capability_check(lens) for lens in LENS_FOLDERS}
+    # T-07: the clarity bars at PICK TIME. The F23 per-lens confidence
+    # thresholds ride the SAME /lenses response the library rows already
+    # read — the bars are data from one route (F9), not static markup, and
+    # thresholds.load_thresholds() stays the one source the desk, the
+    # prompt-block, and these bars all render from. The vault table keys
+    # carry the -default suffix; LENS_FOLDERS does not.
+    thr = thresholds.load_thresholds()
+    clarity = {}
+    for lens in LENS_FOLDERS:
+        info = thr.get(lens + "-default") or thr.get(lens) or {}
+        clarity[lens] = {"threshold": info.get("threshold", thresholds.DEFAULT_THRESHOLD),
+                         "source": info.get("source", "default"),
+                         "note": info.get("note", "")}
     return {"lenses": lenses, "paused": paused, "counts": counts,
-            "badges": badges, "capability": capability}
+            "badges": badges, "capability": capability, "clarity": clarity}
 
 
 # ── Paste-back verification (F2) ─────────────────────────────────────────────
