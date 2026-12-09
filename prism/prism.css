@@ -260,6 +260,11 @@
   .search-chip:hover { border-color: var(--accent); color: var(--text-primary); }
   .search-chip.on { background: var(--accent); border-color: var(--accent); color: #fff; }
   .search-count { padding: 6px 16px 0; font-size: 11.5px; color: var(--text-secondary); }
+
+  /* REL-01: the version surface — quiet chrome. Empty until the VERSION
+     file loads, and empty forever if it cannot (never a broken render). */
+  .app-footer { padding: 10px 16px 14px; text-align: center;
+    font-size: 11px; color: var(--text-secondary); min-height: 16px; }
   .search-footer {
     display: flex; gap: 16px; padding: 8px 16px;
     border-top: 1px solid var(--border); font-size: 11.5px; color: var(--text-secondary);

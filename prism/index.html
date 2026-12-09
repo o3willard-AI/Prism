@@ -102,6 +102,11 @@
 
 <div id="toast"></div>
 
+<!-- REL-01: the version surface — the number lives in exactly one place, the
+     repo-root VERSION file, fetched at runtime through the static front door
+     (no API route). Degrades to "" — never breaks render. -->
+<footer class="app-footer"><span id="prism-version" title="Prism version"></span></footer>
+
 <!-- ── Scripts ──────────────────────────────────────────────────────────── -->
 <script src="app.js"></script>
 </body>

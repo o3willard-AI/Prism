@@ -59,7 +59,10 @@ const sandbox = {
   window: { addEventListener() {}, location: { href: FRONT + '/prism' } },
   navigator: { clipboard: {}, userAgent: 'node-f10' },
   localStorage: { getItem: () => null, setItem(){}, removeItem(){} },
-  fetch: (u, o) => fetch(FRONT + u, o),
+  // REL-01: resolve relative URLs against the PAGE url, like a browser does —
+  // app.js fetches '../VERSION' (relative to /prism/index.html), and naive
+  // string-concatenation with FRONT cannot express that.
+  fetch: (u, o) => fetch(new URL(u, FRONT + '/prism/index.html').href, o),
   requestAnimationFrame: f => setTimeout(f, 0),
   FileReader: class { readAsText(){} }, Blob: class {},
 };
@@ -220,6 +223,25 @@ const PROSE = `so basically the ${TOKEN} export feature keeps failing whenever t
     if ((doc.content || '').includes(TOKEN)) { foundType = (doc.content.match(/\*\*Type:\*\* (\w+)/) || [])[1]; ingPath = f.path; break; }
   }
   check('saved artifact carries inferred Type: unordered', foundType === 'unordered');
+
+  // ── 7) REL-01: the version surface ─────────────────────────────────────
+  // The footer shows the version fetched at runtime from the repo-root
+  // VERSION file through the static front door. The assertion READS the
+  // version — it never duplicates the literal.
+  const versionFile = fs.readFileSync(path.join(ROOT, 'VERSION'), 'utf8').trim();
+  await run('_loadVersion()');
+  await sleep(400);
+  check('the footer carries the version from the VERSION file (REL-01)',
+        byId['prism-version'].textContent === versionFile,
+        JSON.stringify(byId['prism-version'].textContent));
+  const staticVersion = await fetch(FRONT + '/VERSION').then(r => r.text());
+  check('the static front door serves the same VERSION (REL-01)',
+        staticVersion.trim() === versionFile, staticVersion.slice(0, 40));
+  // Negative: the vault-confined API route is NOT the source — it cannot
+  // serve a repo-root file, which is why the footer rides the static door.
+  const apiVer = await fetch(FRONT + '/prism/api/file?path=VERSION');
+  check('the API /file route is not the source (vault-confined) (REL-01)',
+        !apiVer.ok, `status=${apiVer.status}`);
 
   // cleanup: lens + ingestion artifact (sidecars handled by deleteThought)
   if (sandbox.__chatCfg && sandbox.__chatCfg.artifactPath) {

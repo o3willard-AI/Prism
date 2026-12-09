@@ -3,7 +3,7 @@
 All notable changes to Prism are documented here. Entries are added as the
 changes land; this file is finalized at W7-SHIP.
 
-## Unreleased (ship wave — W7)
+## 1.0.0 — 2026-12-08
 
 ### Deprecated
 
