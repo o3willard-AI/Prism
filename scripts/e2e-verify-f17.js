@@ -234,7 +234,13 @@ const read = (p) => fs.readFileSync(p, 'utf8');
 
   // ── 5. The dead /status endpoint is gone ───────────────────────────────
   section('Dead status endpoint removed');
-  check('api-server.py has no /status route', !/path == "\/status"/.test(api));
+  // REL-06 nuance: /status EXISTS again — but as the trivial liveness route
+  // scripts/start.sh's readiness probe has ALWAYS pointed at (curl -sf
+  // :8082/status), not the dead counter endpoint F17 removed. What must stay
+  // gone is the dead endpoint's SHAPE: get_status(), the counters, the dwell
+  // histogram. The liveness route adds none of them.
+  check('/status is the REL-06 liveness route, and the dead counter endpoint stays gone',
+        /path == "\/status"/.test(api) && !/def get_status\(/.test(api));
   check('get_status() removed', !/def get_status\(/.test(api));
   check('HYPOTHESIS_STATUSES removed', !/HYPOTHESIS_STATUSES/.test(api));
   check('stakeholder_count counter removed', !/stakeholder_count/.test(api));
@@ -245,10 +251,12 @@ const read = (p) => fs.readFileSync(p, 'utf8');
   check('/workflows still served', /path == "\/workflows"/.test(api));
   check('/ingest still served', /path == "\/ingest"/.test(api));
   check('list_lenses() survives', /def list_lenses\(/.test(api));
-  // Nothing anywhere may still call the removed endpoint.
-  const suites = fs.readdirSync(path.join(ROOT, 'scripts')).filter(f => f.endsWith('.js'));
-  const callers = suites.filter(f => /['"`]\/status/.test(read(path.join(ROOT, 'scripts', f))));
-  check('no regression suite calls /status', callers.length === 0, callers.join(', '));
+  // F17's original point, still enforced: the UI never depends on /status.
+  // The only callers are the readiness probe (scripts/start.sh) and f10's
+  // liveness check — REL-06 added the service BEHIND the door the probe
+  // already implied, it did not give the app a new dependency.
+  check('the app never calls /status (only the probe + f10 do)',
+        !/['"`]\/status/.test(app));
 
   console.log(`\n${pass}/${pass + fail} checks passed`);
   if (fail) { console.log(`${fail} FAILED`); process.exit(1); }

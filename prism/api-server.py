@@ -29,6 +29,9 @@ import adjudicate  # noqa: E402
 import interrogate  # noqa: E402
 import thresholds  # noqa: E402
 
+# REL-06: process start, for the /status liveness route's honest uptime.
+_PRISM_START = time.monotonic()
+
 PORT = 8082
 # Data directory lives next to this script
 DATA_ROOT = Path(__file__).parent / "vault"
@@ -1685,7 +1688,22 @@ class PrismHandler(http.server.BaseHTTPRequestHandler):
         path = parsed.path.rstrip("/")
         qs = parse_qs(parsed.query)
 
-        if path == "/thresholds":
+        if path == "/status":
+            # REL-06: the liveness route scripts/start.sh's readiness probe
+            # has always pointed at (curl -sf :8082/status) — the Prism
+            # backend never had it, so the probe could NEVER succeed and
+            # start.sh always fell through to "did not become ready". This
+            # makes the probe honest: a trivial 200 whenever the process is
+            # alive. Mirrors the healthcheck backend's /status shape, via
+            # send_json like every other route (F9: no duplicated response
+            # plumbing). No vault reads, no heavy work — it must answer fast.
+            self.send_json(200, {
+                "ok": True,
+                "service": "prism",
+                "uptime_seconds": int(time.monotonic() - _PRISM_START),
+            })
+
+        elif path == "/thresholds":
             # F23: per-lens confidence thresholds, and the default for a lens
             # that has never been configured. Read-only — the file is edited
             # in the vault, so there is exactly one source of truth.
