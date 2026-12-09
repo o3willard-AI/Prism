@@ -243,6 +243,16 @@ const PROSE = `so basically the ${TOKEN} export feature keeps failing whenever t
   check('the API /file route is not the source (vault-confined) (REL-01)',
         !apiVer.ok, `status=${apiVer.status}`);
 
+  // ── 8) REL-06: the liveness route the start.sh probe expects ────────────
+  // start.sh probes `curl -sf http://127.0.0.1:8082/status` — the Prism
+  // backend never had that route, so the probe could never succeed. The
+  // front-door path is the same route the probe hits directly.
+  const stRes = await fetch(FRONT + '/prism/api/status');
+  const stBody = await stRes.json().catch(() => ({}));
+  check('GET /prism/api/status answers 200 {ok:true} (REL-06)',
+        stRes.status === 200 && stBody.ok === true,
+        `status=${stRes.status} body=${JSON.stringify(stBody).slice(0, 80)}`);
+
   // cleanup: lens + ingestion artifact (sidecars handled by deleteThought)
   if (sandbox.__chatCfg && sandbox.__chatCfg.artifactPath) {
     await run(`deleteThought(${JSON.stringify(sandbox.__chatCfg.artifactPath)}, 'requirements')`);
