@@ -5052,10 +5052,34 @@ function parseMarkdownMeta(content) {
   return meta;
 }
 
+// ── REL-01: the version surface ─────────────────────────────────────────
+// The number lives in exactly one place — the repo-root VERSION file — and
+// is fetched at runtime through the EXISTING static front door: the
+// Caddyfile's catch-all serves the repo root, and the page lives at
+// /prism/, so ../VERSION resolves to it. NO new API route is added: the
+// vault-confined /file route cannot serve a repo-root file (safe_path
+// confines it to prism/vault/), and a door without a service is F8's
+// defect. The footer degrades to "" — network error, 404, anything — and
+// never breaks render. The literal is never duplicated here.
+async function _loadVersion() {
+  const el = document.getElementById('prism-version');
+  if (!el) return;
+  try {
+    const r = await fetch('../VERSION');
+    if (!r.ok) { el.textContent = ''; return; }
+    el.textContent = (await r.text()).trim();
+  } catch (e) {
+    el.textContent = '';
+  }
+}
+
 // ── Boot ───────────────────────────────────────────────────────────────────
 
 (async () => {
   try {
+    // REL-01: the version surface — fire-and-forget; _loadVersion never
+    // throws, so it can never break the render it decorates.
+    _loadVersion();
     // O-01: deep links. ?view=requirements (and the hypotheses /
     // rationalizations equivalents) keep working during the transition —
     // the legacy lens names resolve to the Lens Library scoped by that

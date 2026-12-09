@@ -353,3 +353,55 @@ the obvious reaction otherwise is to debug `agentic.py`, which is correct.
 The TLS requirement also means the suite cannot be routed around the http
 guard, which is deliberate: the guard is the thing under test.
 
+
+## Install (local-first)
+
+Prism runs from a checkout behind the operator's front door. There is no
+hosted target.
+
+Prerequisites: Linux/macOS, bash, python3, curl. Node 22+ only for scripts/
+(e2e suites), not at runtime.
+
+Fresh install:
+    git clone https://github.com/o3willard-AI/Prism.git
+    cd Prism
+    scripts/fetch-caddy.sh        # pinned Caddy (honors $CADDY_VERSION; sha-verified)
+    scripts/start.sh              # healthcheck :8081, Prism backend :8082, Caddy front door :8080
+    open http://localhost:8080/prism/
+
+Environment knobs (all optional, defaults shown):
+    PYTHON=python3  CADDY_VERSION=v2.11.9 (fetched pinned; override if you must)
+    SSL_CERT_FILE=<operator keystore path>   # operator-side, per CI-00 quirks, for suites needing TLS
+
+Ports: 8080 front door (Caddy) · 8081 healthcheck · 8082 Prism API. start.sh
+writes logs/*.log + logs/*.pid; stop.sh reverses it cleanly. start.sh waits up
+to 15s for readiness (curl :8082/status + :8080/prism/) and exits 1 with a
+pointer to ./logs/ if the stack does not come up - port conflicts surface
+there. (scripts/lib/free-port.sh is an e2e-suite helper, not part of the
+operator stack.)
+
+Front-door alternatives:
+    - Apache: drop server/apache-prism.conf into your config - it defines the
+      same routes (healthcheck, prism API, static UI) for an existing Apache
+      install.
+    - Existing Caddy: the shipped Caddyfile is a multi-app template; apps are
+      served as subfolders of the Caddy root at http://localhost:8080/<app-name>/.
+
+Upgrade:
+    cd Prism && git pull --ff-only origin main   # tags: use `git checkout v1.0.0` to pin
+    scripts/stop.sh && scripts/start.sh
+No migrations run automatically. See BREAKING below.
+
+## BREAKING in 1.0.0 (read before upgrading)
+
+1. R-02: POST /requirements/from-genesis, /hypotheses/from-epiphany and
+   /rationalizations/from-gibberish now answer 410 Gone with a pointer to
+   POST /lenses/from-seed { "lens": ..., "seed": ..., "title": ...,
+   "outcome_delta": ..., "unratified": ... }.
+   The three legacy routes survive EXACTLY this release (v1.0.0) and are
+   deleted in the next. Migrate any external agent integrations now.
+2. T-01: lens commitment now requires an outcome-delta field. Unratified
+   drafts predating this change can still be viewed; committing without a
+   delta is refused by design (Checkpoint-A).
+3. R-05: the workflow-chat view is deleted; its retired deep link answers
+   honestly instead of wiping a live session.
