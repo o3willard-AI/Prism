@@ -3,6 +3,23 @@
 All notable changes to Prism are documented here. Entries are added as the
 changes land; this file is finalized at W7-SHIP.
 
+## Unreleased
+
+### Changed
+
+- **XW-01 — the front door is renamed "Transmit" (was "Crafting Table").**
+  Same door, same single-entry-point decision: the "one door" decision
+  stands, the name did not. The view id `dashboard` is unchanged; dated
+  decision records in `lenscraft/` keep the name they were decided under
+  (append-only history — one amendment note appended to
+  `lenscraft/04-ui-friction-audit.md`).
+
+### BREAKING
+
+- **XW-01 — UI copy changes:** "Crafting Table" no longer appears anywhere
+  in the UI. Bookmarks/deep links keyed on the old label text are cosmetic
+  (the view id `dashboard` is unchanged).
+
 ## 1.0.0 — 2026-12-08
 
 ### Deprecated

@@ -1230,3 +1230,7 @@ session should audit those three seams deliberately, not incidentally.
 
 Future friction gets recorded as a new session's
 audit, not appended here.
+
+---
+
+2026-12: Crafting Table renamed Transmit; the 'one door' decision stands, the name did not.

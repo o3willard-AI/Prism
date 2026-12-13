@@ -202,7 +202,7 @@ const rows = (page) => page.eval(
     const a = JSON.parse(after);
     check('the thought lands in the input', a.content > 0, String(a.content));
     check('the input takes focus', a.focused === 'desk-content', String(a.focused));
-    check('and you stay on the Crafting Table', a.stillOnDesk && /Crafting/i.test(a.title),
+    check('and you stay on Transmit', a.stillOnDesk && /Transmit/i.test(a.title),
           a.title);
 
     const errs = page.consoleMsgs.filter(m => m.type === 'error');

@@ -14,7 +14,7 @@
 //
 // What it covers, all in a real engine:
 //   1. The page boots with no console errors and no uncaught exceptions.
-//   2. The one door: sidebar is exactly the expected set, Crafting Table is
+//   2. The one door: sidebar is exactly the expected set, Transmit is
 //      the default view, and the retired Ingest nav item is gone.
 //   3. The desk renders: textarea, drop zone, three lens doors, stage-only
 //      door, and the lens badges.
@@ -114,10 +114,10 @@ const sleep = (ms) => new Promise(r => setTimeout(r, ms));
     check('no hardcoded per-lens nav items remain (O-01)',
           !['requirements','hypotheses','rationalizations'].some(v => nav.includes(v)),
           nav.join(', '));
-    check('Crafting Table is the active view',
+    check('Transmit is the active view',
           await page.eval('document.querySelector(\'[data-view="dashboard"]\').classList.contains("active")'));
-    check('topbar reads Crafting Table',
-          (await page.eval('document.getElementById("topbar-title").textContent')) === 'Crafting Table');
+    check('topbar reads Transmit',
+          (await page.eval('document.getElementById("topbar-title").textContent')) === 'Transmit');
     check('no "Enlighten" sidebar section',
           !(await page.eval('[...document.querySelectorAll(".sidebar-section-label")]'
                             +'.some(l=>l.textContent.trim()==="Enlighten")')));
@@ -139,7 +139,7 @@ const sleep = (ms) => new Promise(r => setTimeout(r, ms));
     await sleep(700);
 
     // ── 3. Desk renders ──────────────────────────────────────────────────
-    section('Crafting Table');
+    section('Transmit');
     check('textarea present', await page.eval('!!document.getElementById("desk-content")'));
     check('drop zone present', await page.eval('!!document.getElementById("desk-drop")'));
     check('three lens doors',
@@ -207,7 +207,7 @@ const sleep = (ms) => new Promise(r => setTimeout(r, ms));
         return true;
       } catch { return false; }
     };
-    for (const [v, title] of [['dashboard','Crafting Table'], ['library','Lens Library'],
+    for (const [v, title] of [['dashboard','Transmit'], ['library','Lens Library'],
                               ['knowledge','Knowledge Base'],  ['ledger','Emissions Ledger'],
                               ['workflows','Workflows']]) {
       check(`?view=${v} resolves to ${title}`, await resolves(v, title));

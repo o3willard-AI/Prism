@@ -86,7 +86,7 @@ function toast(msg, isError = false) {
 // ── Navigation ─────────────────────────────────────────────────────────────
 
 const VIEW_TITLES = {
-  dashboard: 'Crafting Table',
+  dashboard: 'Transmit',
   knowledge: 'Knowledge Base', workflows: 'Workflows', library: 'Lens Library',
   ledger: 'Emissions Ledger',
   hypotheses: 'Hypotheses',
@@ -405,7 +405,7 @@ const _DESK_QUEUE_PER_OPTIONS = [20, 40, 100];
 // size now lives in _deskQueue.per so the pager and the list cannot disagree.
 const QUEUE_PAGE = _deskQueue.per;
 
-// ── Crafting Table: the Refraction Desk (F7 redesign) ─────────────────────
+// ── Transmit: the Refraction Desk (F7 redesign) ─────────────────────
 // One input surface — "bring fog, get focus." Not a status board.
 // Renamed from "Front Door" 25 Aug 2026: it sits under Workflows, below
 // Thought Lenses — users use lenses far more often than they craft them.
@@ -424,7 +424,7 @@ async function renderDesk(area) {
   _status = lensData;
   updateBadges(lensData);
 
-  // F23: the per-lens clarity bars. Read here so the Crafting Table can show
+  // F23: the per-lens clarity bars. Read here so Transmit can show
   // what the agent will be held to BEFORE the human commits to a lens. A
   // failure is non-fatal — the panel simply does not render, and the prompts
   // fall back to the skills' stated defaults.
@@ -1105,7 +1105,7 @@ async function _deskLoadQueued(path, delta = '') {
     // T-06: the delta-or-discard door hands its delta straight to the desk —
     // the same T-01 field, the same single creation path.
     _desk = { content: raw, type: 'unordered', lens: null, fileLoaded: name, unratified: false, delta: delta || '' };
-    document.getElementById('topbar-title').textContent = 'Crafting Table';
+    document.getElementById('topbar-title').textContent = 'Transmit';
     await renderDesk(document.getElementById('content-area'));
     // The old hint was "pick a lens to refract it, or stage it again", which
     // walked a person straight back into the picker they were trying to avoid.
@@ -1269,11 +1269,11 @@ function updateBadges(s) {
 // used to build their own /ingest payload — and had already silently
 // diverged: two hardcoded is_private:false, dropping the privacy boundary
 // the user never saw. F17 retired two of the three; the survivor is the
-// Crafting Table, and it still has exactly one builder.
+// Transmit, and it still has exactly one builder.
 //
 // Per-surface private state; each owns a visible control.
-// F17 retired both the wizard and the standalone Ingest page, so the Crafting
-// Table is the only ingest surface left and this is its flag.
+// F17 retired both the wizard and the standalone Ingest page, so Transmit
+// is the only ingest surface left and this is its flag.
 let _deskPrivate = false;
 
 async function ingestArtifact({ type, title, content, is_private }) {
@@ -1483,8 +1483,8 @@ async function openWorkflowFile(relPath) {
 // shows this; the source reads fine. (F19 caught it.)
 
 const _WF_NOT_RUNNABLE_TITLE =
-  'Defined in the vault, but app.js has no runner for it yet — the Crafting ' +
-  'Table cannot launch it. Writing the runner makes it runnable.';
+  'Defined in the vault, but app.js has no runner for it yet — Transmit ' +
+  'cannot launch it. Writing the runner makes it runnable.';
 
 function _wfIdFromPath(relPath) {
   // workflows/<id>/README.md  ->  <id>
@@ -1956,7 +1956,7 @@ function autoName(seedWord) {
 }
 
 // ── The one door ───────────────────────────────────────────────────────────
-// Creating a lens happens at the Crafting Table, nowhere else. These views are
+// Creating a lens happens at Transmit, nowhere else. These views are
 // for working on lenses that already exist — opening one, continuing its
 // workflow, emitting or deleting it. The wizard that used to sit behind the
 // "＋ New …" buttons is retired; the desk is the single entry point.
@@ -1967,7 +1967,7 @@ function autoName(seedWord) {
 
 function _craftingTablePointer(noun) {
   return `<button class="btn btn-primary" style="margin-top:16px" onclick="gotoView('dashboard')">
-    ◈ Go to the Crafting Table to add a ${escHtml(noun.toLowerCase())}</button>`;
+    ◈ Go to Transmit to add a ${escHtml(noun.toLowerCase())}</button>`;
 }
 
 // ── Lens Library (O-01) ─────────────────────────────────────────────────
@@ -1984,7 +1984,7 @@ function _craftingTablePointer(noun) {
 // ?view=<lens> deep links land.
 
 async function renderLensLibrary(area) {
-  setTopbarAction(`<button class="btn btn-ghost btn-sm" onclick="gotoView('dashboard')">◈ Crafting Table</button>`);
+  setTopbarAction(`<button class="btn btn-ghost btn-sm" onclick="gotoView('dashboard')">◈ Transmit</button>`);
 
   const data = await apiGet('/lenses');
   const lensNames = Object.keys(data.lenses || {});
@@ -1993,7 +1993,7 @@ async function renderLensLibrary(area) {
     area.innerHTML = `
       <div class="empty-state">
         <div class="es-icon">🗂</div>
-        <p>No lenses yet. Bring a raw thought to the Crafting Table and it becomes one.</p>
+        <p>No lenses yet. Bring a raw thought to Transmit and it becomes one.</p>
         ${_craftingTablePointer('lens')}
       </div>`;
     return;
@@ -2063,7 +2063,7 @@ function _ledgerSetFilter(key, value) {
 
 async function renderLedger(area) {
   _ledgerArea = area;
-  setTopbarAction(`<button class="btn btn-ghost btn-sm" onclick="gotoView('dashboard')">◈ Crafting Table</button>`);
+  setTopbarAction(`<button class="btn btn-ghost btn-sm" onclick="gotoView('dashboard')">◈ Transmit</button>`);
 
   let entries = [];
   try {
@@ -2078,7 +2078,7 @@ async function renderLedger(area) {
     area.innerHTML = `
       <div class="empty-state">
         <div class="es-icon">📒</div>
-        <p>No light filed yet. The ledger fills itself as lenses are emitted, sent, or chained — it starts at the Crafting Table.</p>
+        <p>No light filed yet. The ledger fills itself as lenses are emitted, sent, or chained — it starts at Transmit.</p>
         ${_craftingTablePointer('emission')}
       </div>`;
     return;
@@ -2232,7 +2232,7 @@ async function renderLensBrowser(area, lens) {
   if (!cfg) { area.innerHTML = `<div class="empty-state"><p>View not found.</p></div>`; return; }
 
   setTopbarAction(`<button class="btn btn-ghost btn-sm" onclick="gotoView('library')">← Lens Library</button>
-    <button class="btn btn-ghost btn-sm" onclick="gotoView('dashboard')">◈ Crafting Table</button>`);
+    <button class="btn btn-ghost btn-sm" onclick="gotoView('dashboard')">◈ Transmit</button>`);
 
   // One call for the whole browser: items, counts, badges, paused sessions.
   const data = await apiGet('/lenses');
@@ -2346,9 +2346,9 @@ async function openLensInPanel(lens, path) {
 // Per-lens vocabulary and the default workflow each lens routes through.
 // This was the header of the (now retired) Lens Wizard; the config itself is
 // still the single source of truth for noun, seed word, creation endpoint and
-// default workflow — the Crafting Table and every workflow runner read it.
+// default workflow — Transmit and every workflow runner read it.
 //
-// Creating a lens happens at the Crafting Table only. The wizard's step 3
+// Creating a lens happens at Transmit only. The wizard's step 3
 // (choose a non-default workflow) is gone with it; see _wfRunnerFor() and the
 // runner-status badge in the Workflows view for how a workflow without a
 // runner is surfaced.
@@ -2358,9 +2358,9 @@ async function openLensInPanel(lens, path) {
 // renderers collapse into one parameterized browser.
 
 const LENS_CONFIGS = {
-  hypotheses:      { noun: 'Hypothesis',      seedWord: 'Epiphany',  endpoint: '/lenses/from-seed',                navKey: 'hypotheses',      contentId: 'hyp-content', placeholder: 'e.g. Users churn because onboarding is too long',   defaultWorkflow: 'hypotheses-default',      icon: '🔬', emptyMsg: 'No hypotheses yet. Bring a raw thought to the Crafting Table and it becomes one.', statusOrder: ['validated','proposed','candidate','demoted','archived'] },
-  requirements:    { noun: 'Requirement',     seedWord: 'Genesis',   endpoint: '/lenses/from-seed',                navKey: 'requirements',    contentId: 'req-content', placeholder: 'e.g. User can export report as PDF',               defaultWorkflow: 'requirements-default',    icon: '📋', emptyMsg: 'No requirements yet. Bring a raw thought to the Crafting Table and it becomes one.', statusOrder: ['review','draft','approved','deprecated'] },
-  rationalizations:{ noun: 'Rationalization', seedWord: 'Gibberish', endpoint: '/lenses/from-seed',                navKey: 'rationalizations',contentId: 'rat-content', placeholder: 'e.g. Why we did not ship feature X',             defaultWorkflow: 'rationalizations-default', icon: '🧩', emptyMsg: 'No rationalizations yet. Bring the reasoning behind a choice to the Crafting Table.', statusOrder: ['draft','review','approved','deprecated'] },
+  hypotheses:      { noun: 'Hypothesis',      seedWord: 'Epiphany',  endpoint: '/lenses/from-seed',                navKey: 'hypotheses',      contentId: 'hyp-content', placeholder: 'e.g. Users churn because onboarding is too long',   defaultWorkflow: 'hypotheses-default',      icon: '🔬', emptyMsg: 'No hypotheses yet. Bring a raw thought to Transmit and it becomes one.', statusOrder: ['validated','proposed','candidate','demoted','archived'] },
+  requirements:    { noun: 'Requirement',     seedWord: 'Genesis',   endpoint: '/lenses/from-seed',                navKey: 'requirements',    contentId: 'req-content', placeholder: 'e.g. User can export report as PDF',               defaultWorkflow: 'requirements-default',    icon: '📋', emptyMsg: 'No requirements yet. Bring a raw thought to Transmit and it becomes one.', statusOrder: ['review','draft','approved','deprecated'] },
+  rationalizations:{ noun: 'Rationalization', seedWord: 'Gibberish', endpoint: '/lenses/from-seed',                navKey: 'rationalizations',contentId: 'rat-content', placeholder: 'e.g. Why we did not ship feature X',             defaultWorkflow: 'rationalizations-default', icon: '🧩', emptyMsg: 'No rationalizations yet. Bring the reasoning behind a choice to Transmit.', statusOrder: ['draft','review','approved','deprecated'] },
 };
 
 // ── Workflow Chat ───────────────────────────────────────────────────────────
@@ -3074,7 +3074,7 @@ function wfOptC() {
   // Option C — hand the finished artifact to another workflow.
   //
   // This used to re-open the Lens Wizard at step 3 so the human could pick a
-  // downstream workflow. The wizard is retired (the Crafting Table is the one
+  // downstream workflow. The wizard is retired (Transmit is the one
   // door), so the picker moved here: the list is read from GET /workflows,
   // and the chosen workflow launches with the current artifact pre-loaded.
   _chat.wfStep = 'done';
@@ -3104,7 +3104,7 @@ function wfOptC() {
               <span style="font-size:11.5px;color:var(--text-secondary);font-weight:400">${escHtml(w.description || '')}</span>
             </button>`).join('')}
           <button class="btn btn-ghost btn-sm" onclick="renderDesk(document.getElementById('content-area'))"
-            style="margin-top:8px">← Back to the Crafting Table</button>
+            style="margin-top:8px">← Back to Transmit</button>
         </div>
       </div>`;
   }).catch(e => {
@@ -3140,7 +3140,7 @@ async function wfOptD() {
   }
   // Option D returns the artifact to the staged queue. The Ingest page used to
   // be where the human landed to see it; that surface is retired and the queue
-  // is now listed on the Crafting Table, so that is where we go.
+  // is now listed on Transmit, so that is where we go.
   await renderView('dashboard');
 }
 // wfOptE removed with its button (F8) — the integration door does not exist

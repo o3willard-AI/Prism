@@ -164,7 +164,7 @@ What *is* your decision is **where the bar sits**, per lens:
 
 Change it in **`vault/knowledge/process/confidence-thresholds.md`** — one line
 per lens, with a place to say *why*. It takes effect the next time you start
-that lens; nothing needs restarting. The Crafting Table shows the current
+that lens; nothing needs restarting. Transmit shows the current
 values before you commit to a lens, and every artifact records the bar it was
 produced under.
 
@@ -181,7 +181,7 @@ prompt wins.
 
 ## The one door
 
-The **Crafting Table** is the only entry point. Paste or drop raw thought,
+**Transmit** is the only entry point. Paste or drop raw thought,
 pick a lens, and Prism refacts it and opens the workflow — one click, no
 wizard. The sidebar's other views are for *working* on lenses that already
 exist: open one, continue its workflow, emit it, delete it.
@@ -201,7 +201,7 @@ integration" option today: a door appears when something can open it.
 
 ## Ingesting documents
 
-The Crafting Table accepts external documents as well as typed text:
+Transmit accepts external documents as well as typed text:
 **DOCX, XLSX, PPTX, HTML, RTF and PDF**, alongside Markdown, text, CSV and
 JSON. A file whose extension is wrong is sniffed by magic bytes, so a `.docx`
 renamed to `.dat` still reads.
@@ -223,7 +223,7 @@ Two limits, both of which refuse rather than truncate: 32 MB on the wire, and
 no document.
 
 Reading a document and filing it are two different acts. Dropping a document
-on the Crafting Table stages it in `ingestion/unprocessed/`; attaching one to
+on Transmit stages it in `ingestion/unprocessed/`; attaching one to
 a chat message extracts its text without creating a file, because reading
 something should not quietly add an artifact you did not ask for.
 

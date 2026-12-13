@@ -1,6 +1,6 @@
 // Prism end-to-end regression test — F17: one door, and honest workflow status.
 //
-// Retires the Lens Wizard. The Crafting Table is the only way to create a
+// Retires the Lens Wizard. The Transmit is the only way to create a
 // lens; the wizard's step 3 was the only place a non-default workflow could be
 // selected, so retiring it also removed the only door to ux-bridge-default.
 //
@@ -92,7 +92,7 @@ const read = (p) => fs.readFileSync(p, 'utf8');
   check('no per-lens panel openers remain (openHyp/Req/RatInPanel)',
         !/function open(Hyp|Req|Rat)InPanel\b/.test(app));
   check('the one open-in-panel exists', /async function openLensInPanel\(/.test(app));
-  check('lens views point at the Crafting Table', /_craftingTablePointer/.test(app));
+  check('lens views point at Transmit', /_craftingTablePointer/.test(app));
 
   // ── 1b. The Ingest page is retired too ─────────────────────────────────
   section('Ingest page retired');
@@ -146,7 +146,7 @@ const read = (p) => fs.readFileSync(p, 'utf8');
   check('Option C filters out the current workflow',
         /w\.id !== _chat\.workflowId/.test(app));
   check('Option C has an escape back to the desk',
-        /Back to the Crafting Table/.test(app));
+        /Back to Transmit/.test(app));
 
   // ── 3. Runner registry: one source of truth ────────────────────────────
   section('Runner registry');
