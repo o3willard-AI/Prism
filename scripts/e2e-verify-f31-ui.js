@@ -1,4 +1,4 @@
-// F31 in a real browser: the agent interrogates the human at the Crafting Table.
+// F31 in a real browser: the agent interrogates the human at Transmit.
 //
 // The server suites prove interrogate() works. This proves the THING works — that
 // a person can walk up to the Table, type a fog of a thought, be asked real
@@ -207,7 +207,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
     const carried = staged.content || '';
     const handed = { leftTable: staged.found === true };
     if (staged.path) STAGED.push(staged.path);
-    check('the handoff actually leaves the Crafting Table', handed.leftTable === true,
+    check('the handoff actually leaves Transmit', handed.leftTable === true,
           'still on the Table — the chat door did nothing');
     check('the raw thought still travels', /Bulk export dies/.test(carried),
           carried.slice(0, 80));

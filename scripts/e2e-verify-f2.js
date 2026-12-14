@@ -190,7 +190,7 @@ const SEEDS = {
   await apiDel('/file?path=' + encodeURIComponent(SEEDS.requirements.path));
   await run(`renderView('requirements')`);
   const empty = byId['content-area'].innerHTML;
-  check('empty lens shows the Crafting Table pointer',
+  check('empty lens shows Transmit pointer',
         /No requirements yet/.test(empty) && /gotoView\('dashboard'\)/.test(empty));
 
   // cleanup: remove the remaining test artifacts via the real API

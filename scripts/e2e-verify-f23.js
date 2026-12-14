@@ -210,7 +210,7 @@ print(json.dumps(out))
       const panel = await page.eval(`(() => {
         const d=[...document.querySelectorAll('details')].find(x=>/Clarity bar/.test(x.textContent));
         return d ? d.textContent.replace(/\\s+/g,' ') : 'NO PANEL'; })()`);
-      check('the Crafting Table shows the clarity bars', panel !== 'NO PANEL', panel.slice(0, 80));
+      check('Transmit shows the clarity bars', panel !== 'NO PANEL', panel.slice(0, 80));
       check('the panel shows more than one distinct value',
             /95%/.test(panel) && /85%/.test(panel), panel.slice(0, 120));
       check('the panel says where to change them', /confidence-thresholds\.md/.test(panel));

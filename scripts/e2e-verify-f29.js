@@ -1,7 +1,7 @@
 // F29: the staged queue must be usable at scale.
 //
-// This suite exists because a person typed a raw thought into the Crafting
-// Table, staged it, and then could not get back to it. With 476 items already
+// This suite exists because a person typed a raw thought into Transmit,
+// staged it, and then could not get back to it. With 476 items already
 // queued the newest one sat 475 rows from the top, with no paging, no filter,
 // and nothing on screen saying so. Vault search does index the queue but caps
 // at 30 results, so 446 of 476 were unreachable by searching either.

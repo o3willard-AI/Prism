@@ -126,11 +126,11 @@ const PROSE = `so basically the ${TOKEN} export feature keeps failing whenever t
   // The qi-private checkbox belonged to wizard quick-ingest, retired in F17.
   check('the retired wizard private checkbox is gone',
     !/id="qi-private"/.test(script));
-  // F17 also retired the standalone Ingest page, so the Crafting Table is the
+  // F17 also retired the standalone Ingest page, so Transmit is the
   // only ingest surface left. F9's law — one path, one private decision —
   // is now trivially satisfied by there being one caller.
   check('the Ingest page is retired', !/function renderIngest/.test(script));
-  check('the Crafting Table is the only ingest surface',
+  check('Transmit is the only ingest surface',
     !/function submitIngest/.test(script) && !/function handleFileSelect/.test(script));
   check('the stage-only door replaces the Ingest page',
     /async function deskStageOnly/.test(script));

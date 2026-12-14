@@ -51,7 +51,7 @@ that lens — Prism reads this file when the workflow opens and states the
 threshold in the prompt, so nothing needs restarting and no value is cached
 into a running session.
 
-Your current setting is shown on the Crafting Table before you commit to a
+Your current setting is shown on Transmit before you commit to a
 lens, and it is recorded in every artifact that lens produces:
 
 ```
