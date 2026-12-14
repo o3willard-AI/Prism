@@ -393,6 +393,29 @@ def serialize_emission(emission: str, fmt: str):
     return ser(emission), None
 
 
+def _library_for_disposition() -> list:
+    """The library the reuse-vs-new judgment runs over: every existing lens
+    item, named + shaped + titled. Read-only, cheap, and the vault stays the
+    single source (F9 — the judgment is the agent's, not a second retrieval
+    system)."""
+    out = []
+    for lens in LENS_FOLDERS:
+        for f in _lens_files(lens):
+            try:
+                text = f.read_text(encoding="utf-8", errors="replace")
+            except OSError:
+                continue
+            title = ""
+            for line in text.splitlines()[:5]:
+                if line.startswith("# "):
+                    title = line[2:].strip()
+                    break
+            out.append({"name": f.stem, "shape": lens,
+                        "path": f.relative_to(DATA_ROOT).as_posix(),
+                        "title": title})
+    return out
+
+
 def capability_check(lens: str, path: str | None = None) -> dict:
     """Compare a lens's demand floor against the configured runner's
     capability. With `path`: that one item. Without: the folder's highest
@@ -1910,6 +1933,11 @@ class PrismHandler(http.server.BaseHTTPRequestHandler):
         unratified    = bool(body.get("unratified"))
         unratified_fm = ('**Ratification:** unratified — the desk gate (outcome delta + '
                          'interrogation) was bypassed by override.\n') if unratified else ""
+        # XW-05: a lens created through this route IS the create disposition
+        # — a fact the endpoint knows, not a judgment it defers. The record
+        # rides the head, beside the envelope: every completed contract names
+        # its lens disposition (create | lend).
+        disposition_fm = "**Disposition:** create\n"
 
         artifact_content, err = read_file(artifact_path)
         if err:
@@ -1969,7 +1997,7 @@ class PrismHandler(http.server.BaseHTTPRequestHandler):
 **Created:** {date_str}
 **Last updated:** {date_str}
 **Source:** [{artifact_path}]({artifact_path})
-{delta_fm}{unratified_fm}
+{delta_fm}{unratified_fm}{disposition_fm}
 ---
 
 ## Genesis
@@ -2049,6 +2077,11 @@ Then
         unratified    = bool(body.get("unratified"))
         unratified_fm = ('**Ratification:** unratified — the desk gate (outcome delta + '
                          'interrogation) was bypassed by override.\n') if unratified else ""
+        # XW-05: a lens created through this route IS the create disposition
+        # — a fact the endpoint knows, not a judgment it defers. The record
+        # rides the head, beside the envelope: every completed contract names
+        # its lens disposition (create | lend).
+        disposition_fm = "**Disposition:** create\n"
 
         artifact_content, err = read_file(artifact_path)
         if err:
@@ -2110,7 +2143,7 @@ Then
 **Created:** {date_str}
 **Last updated:** {date_str}
 **Source:** [{artifact_path}]({artifact_path})
-{delta_fm}{unratified_fm}
+{delta_fm}{unratified_fm}{disposition_fm}
 ---
 
 ## Epiphany
@@ -2172,7 +2205,7 @@ Then
 **Created:** {date_str}
 **Last updated:** {date_str}
 **Source:** [{artifact_path}]({artifact_path})
-{delta_fm}{unratified_fm}
+{delta_fm}{unratified_fm}{disposition_fm}
 ---
 
 ## Gibberish
@@ -2576,6 +2609,48 @@ Then
                 "format": "markdown",
                 "contract_ref": contract_ref,
             })
+
+        elif path == "/contract/disposition":
+            # XW-02/05: the reuse-vs-new determination — the SAME judgment
+            # class the interrogation loop makes, over the library. Silent
+            # judgment: no human-facing classification (F31/R-03); the UI
+            # surfaces the OUTCOME, never the phase.
+            body = self.read_body()
+            if not body:
+                return self.send_error_json(400, "Invalid JSON")
+            raw = (body.get("raw") or "").strip()
+            if not raw:
+                return self.send_error_json(400, "raw required")
+            self.send_json(200, interrogate.disposition(raw, _library_for_disposition()))
+
+        elif path == "/contract/seal":
+            # XW-05: the lending path SEALS with the existing lens reference.
+            # The disposition is recorded in the judgment record on the
+            # contract's durable artifact — auditability without user burden.
+            # The head-block insertion is the same pattern /emit's envelope
+            # uses (one place that knows the record shape).
+            body = self.read_body()
+            if not body:
+                return self.send_error_json(400, "Invalid JSON")
+            lens_path = (body.get("lens_path") or "").strip()
+            if not lens_path:
+                return self.send_error_json(400, "lens_path required")
+            content, err = read_file(lens_path)
+            if err:
+                return self.send_error_json(404, err)
+            reason = (body.get("reason") or "").strip()
+            date_str = datetime.now(timezone.utc).strftime("%Y-%m-%d")
+            lines = content.splitlines()
+            idx = next((i for i, l in enumerate(lines) if l.strip() == "---"), len(lines))
+            head = ["**Disposition:** lend", f"**Contract sealed:** {date_str}"]
+            if reason:
+                head.append(f"**Reason:** {reason}")
+            lines[idx:idx] = head
+            write_err = write_file(lens_path, "\n".join(lines) + "\n")
+            if write_err:
+                return self.send_error_json(400, write_err)
+            self.send_json(200, {"ok": True, "path": lens_path,
+                                 "disposition": "lend", "sealed": date_str})
 
         elif path == "/emissions/render":
             # XW-07: the serialization dispatch's HTTP surface — the ONE

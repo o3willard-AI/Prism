@@ -261,6 +261,17 @@
   .search-chip.on { background: var(--accent); border-color: var(--accent); color: #fff; }
   .search-count { padding: 6px 16px 0; font-size: 11.5px; color: var(--text-secondary); }
 
+  /* XW-02/05: the determination OUTCOME chip — a fact ("Reusing: <lens>" /
+     "New lens: <name>"), never the phase. The lend chip deep-links to the
+     lens's own row (serviced); the craft chip is inert (no target yet). */
+  .contract-disposition-chip {
+    display: inline-block; padding: 3px 10px; border-radius: 999px;
+    font-size: 11.5px; font-weight: 600;
+    background: #eff6ff; color: #1d4ed8; border: 1px solid #bfdbfe;
+    cursor: pointer; font-family: inherit;
+  }
+  span.contract-disposition-chip { cursor: default; background: #f0fdf4; color: #15803d; border-color: #bbf7d0; }
+
   /* REL-01: the version surface — quiet chrome. Empty until the VERSION
      file loads, and empty forever if it cannot (never a broken render). */
   .app-footer { padding: 10px 16px 14px; text-align: center;

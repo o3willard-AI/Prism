@@ -141,10 +141,15 @@ const reqCount = async () => ((await api('/lenses')).lenses.hypotheses || []).le
     const c = run('JSON.stringify(_contract)');
     const contract = JSON.parse(c);
     check('the button PRODUCED the contract object', !!contract && typeof contract === 'object');
-    check('the fields are EXACTLY lenscraft/00 component 2\'s — no extras, none missing',
+    check('the fields are EXACTLY lenscraft/00 component 2\'s — plus the determination record (XW-02/05)',
           JSON.stringify(Object.keys(contract).sort()) ===
-          JSON.stringify(['content', 'lens', 'path', 'references', 'seed_word', 'type']),
+          JSON.stringify(['content', 'disposition', 'lens', 'path', 'references', 'seed_word', 'type']),
           Object.keys(contract).join(','));
+    check('the determination record is the judgment BESIDE the contract (XW-02/05)',
+          contract.disposition && typeof contract.disposition === 'object'
+          && ['craft', 'lend'].includes(contract.disposition.disposition)
+          && typeof contract.disposition.judged === 'boolean',
+          JSON.stringify(contract.disposition).slice(0, 120));
     check('the artifact\'s type is present and shaped', typeof contract.type === 'string' && contract.type.length > 0, contract.type);
     check('the artifact\'s path is present (null until ingest assigns it — honest, not unspoken)',
           'path' in contract && contract.path === null, String(contract.path));

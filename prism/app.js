@@ -4672,6 +4672,66 @@ async function deskCreateContract() {
   // The agent-driven synthesis — the SERVICED path (F8). Its proposed shape
   // fills the contract's identity fields via the sync hook.
   await deskInterrogate();
+  // XW-02/05: the reuse-vs-new determination rides the same synthesis —
+  // SILENT judgment (F31/R-03): the agent judges over the library; the
+  // human is never asked. The OUTCOME surfaces as a fact chip.
+  await _deskDisposition();
+}
+
+// XW-02/05: the determination record rides the contract — the judgment
+// record BESIDE it. The human never chooses: the agent judges reuse-vs-new
+// over the library; the UI surfaces the OUTCOME ("Reusing: <lens>" /
+// "New lens: <name>"), never the phase (Appendix A decision 1).
+async function _deskDisposition() {
+  if (!_contract) return;
+  const raw = (_desk.content || '').trim();
+  try {
+    _contract.disposition = await apiPost('/contract/disposition', { raw });
+  } catch (e) {
+    // The determination unreachable: the honest default claims no reuse.
+    _contract.disposition = { disposition: 'craft', judged: false,
+      reason: 'The determination could not be reached: ' + e.message };
+  }
+  _deskContractRender();
+}
+
+// The chip's deep link: the lens's own row, opened the way the library and
+// search open theirs (gotoView -> openLensInPanel — both serviced; the
+// ledger two-way-link shape). No phantom links: the record carries the path
+// only when the resolver confirmed the named lens against the library.
+function _dispositionOpenLens() {
+  const d = _contract && _contract.disposition;
+  if (!d || !d.lens_path || !d.shape) return;
+  gotoView(d.shape);
+  openLensInPanel(d.shape, d.lens_path);
+}
+
+function _contractDispositionHtml() {
+  const d = _contract && _contract.disposition;
+  if (!d || !d.disposition) return '';
+  if (d.disposition === 'lend' && d.lens) {
+    // The OUTCOME as a fact — "Reusing: <lens>" — with the serviced deep
+    // link. The word "lending" never enters the UI: the chip tells the
+    // fact, not the phase.
+    return `<div style="margin-top:10px">
+      <button class="contract-disposition-chip" onclick="_dispositionOpenLens()"
+        title="This input is served by an existing lens — open its row in the library">
+        ⬡ Reusing: ${escHtml(d.lens)}</button>
+      ${d.reason ? `<div style="font-size:11px;color:var(--text-secondary);margin-top:4px">${escHtml(d.reason)}</div>` : ''}
+    </div>`;
+  }
+  // The craft outcome: a new lens is warranted — the name it will carry.
+  const lensKey = _contract.lens || d.shape || 'requirements';
+  const cfg = LENS_CONFIGS[lensKey] || {};
+  const name = autoName(cfg.seedWord || 'Genesis');
+  return `<div style="margin-top:10px">
+    <span class="contract-disposition-chip"
+      title="No existing lens fits — a new lens is warranted">
+      ⬡ New lens: ${escHtml(name)}</span>
+    ${d.judged === false
+      ? `<div style="font-size:11px;color:var(--text-secondary);margin-top:4px">No agent was asked — nothing is claimed reused; the craft path is the honest default.</div>`
+      : (d.reason ? `<div style="font-size:11px;color:var(--text-secondary);margin-top:4px">${escHtml(d.reason)}</div>` : '')}
+  </div>`;
 }
 
 // The agent's proposed shape fills the contract's identity fields — the
@@ -4723,6 +4783,7 @@ function _deskContractRender() {
     ${row('Seed word', c.seed_word ? escHtml(c.seed_word) : '<em>follows the lens</em>')}
     ${row('Raw content', escHtml(c.content.length > 140 ? c.content.slice(0, 140) + '…' : c.content))}
     ${row('Reference documents', c.references.length ? escHtml(c.references.join(', ')) : '<em>none declared</em>')}
+    ${_contractDispositionHtml()}
     ${_deskContractConfirmHtml()}
   </div>`;
 }
@@ -4786,6 +4847,20 @@ async function deskConfirmYes() {
   if (passed) {
     _contract.confirmed = true;
     _contract.status = 'ratified';
+    // XW-05: the lending path SEALS with the existing lens reference — the
+    // disposition is recorded in the judgment record on the contract's
+    // durable artifact. Silent: the human confirmed the outcome; the seal
+    // is the record, not a question.
+    const d = _contract.disposition;
+    if (d && d.disposition === 'lend' && d.lens_path) {
+      try {
+        await apiPost('/contract/seal', { lens_path: d.lens_path, reason: d.reason || '' });
+        _contract.sealed = true;
+        toast(`⬡ Sealed — served by ${d.lens}`);
+      } catch (e) {
+        toast('⚠️ The seal record could not be written: ' + e.message, true);
+      }
+    }
     toast('✦ Ratified — yes, and the clarity bar is met');
   } else {
     _contract.confirmed = false;
