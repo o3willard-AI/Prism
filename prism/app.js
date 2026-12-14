@@ -636,24 +636,27 @@ async function renderDesk(area) {
           </div>
         </div>
 
-        <!-- F31: the agent asks before a lens is chosen. Deliberately ABOVE the
-             lens doors and styled as a peer, not a footnote: picking a lens
-             without knowing what you are building is how you end up with a
-             well-shaped artifact that answers the wrong question.
-             O-03: the desk step order is arrival shape -> outcome delta ->
-             interrogation -> lens commitment -> doors, so the interrogation
-             block physically precedes the doors it gates. -->
+        <!-- XW-04: the contract step — ONE primary button, the ONLY path
+             into contract state (F7). The old ask-the-agent prompt is GONE
+             from the UI: the button IS the ask now. It triggers the SERVICED
+             agent-driven synthesis (the interrogation entry point — F8) and
+             produces the input contract of lenscraft/00 component 2,
+             field-for-field. The human's only gate is confirmation, never
+             taxonomy (F31 / R-03 generalized). -->
         <div style="margin-top:14px;padding-top:14px;border-top:1px solid var(--border)">
-          <button class="desk-door" id="desk-interrogate-btn"
-            onclick="deskInterrogate()"
-            title="Have the agent ask what you actually need, before choosing a lens">
-            🔍 Ask the agent what I'm actually building
+          <button class="desk-door desk-door-primary" id="desk-contract-btn"
+            onclick="deskCreateContract()"
+            title="Trigger the agent-driven synthesis and create the lens's input contract — the human's only gate is confirmation">
+            ✦ Create the contract
           </button>
           <div style="font-size:11.5px;color:var(--text-secondary);margin-top:5px">
-            A lens is a contract with the agents that read it later — context, boundaries, and a
-            roadmap. One paragraph is not enough to write one. This asks first.
+            A lens is a contract between scattered input and focused output
+            (lenscraft/00). This creates that contract — explicit and minimal —
+            from what you have written, and asks the agent what you are actually
+            building along the way.
           </div>
           <div id="desk-interrogate-out"></div>
+          <div id="desk-contract-out"></div>
         </div>
 
         <div class="form-label" style="margin-top:18px;margin-bottom:8px">Route it through a lens:</div>
@@ -703,6 +706,7 @@ async function renderDesk(area) {
     onClassified: v => { _desk.type = v; },
   };
   _classifyWire(_classifySurfaces.desk);
+  _deskContractRender();   // XW-04: restore a parked contract across desk re-renders
 }
 
 function deskFileSelect(files) {
@@ -1105,6 +1109,7 @@ async function _deskLoadQueued(path, delta = '') {
     // T-06: the delta-or-discard door hands its delta straight to the desk —
     // the same T-01 field, the same single creation path.
     _desk = { content: raw, type: 'unordered', lens: null, fileLoaded: name, unratified: false, delta: delta || '' };
+    _contract = null;   // XW-04: a new thought on the Table parks no stale contract
     document.getElementById('topbar-title').textContent = 'Transmit';
     await renderDesk(document.getElementById('content-area'));
     // The old hint was "pick a lens to refract it, or stage it again", which
@@ -1165,6 +1170,7 @@ async function deskStageOnly({ quiet = false } = {}) {
   }
 
   _desk = { content: '', type: 'unordered', lens: null, fileLoaded: null, unratified: false };
+  _contract = null;   // XW-04: staging clears the desk's contract state with it
   _deskPrivate = false;
   // A quiet stage is a step inside another action (the interrogation handoff),
   // not a thing the human asked for — a toast about it would be noise.
@@ -1227,6 +1233,7 @@ async function deskSubmit() {
   const lensPath = r.path;
   const lensTitle = lensPath.split('/').pop().replace('.md','').replace(/^\d{4}-\d{2}-\d{2}-/,'');
   _desk = { content: '', type: 'unordered', lens: null, fileLoaded: null, delta: '', unratified: false };
+  _contract = null;   // XW-04: a committed lens consumed its contract
   _deskPrivate = false;   // F9: private decision resets with the desk
   toast('✅ ' + cfg.noun + ' created');
   renderWorkflowChat(document.getElementById('content-area'), {
@@ -4625,6 +4632,92 @@ function setTopbarAction(html) {
 //
 // Backend: POST /classify {content, filename} -> {type, confidence, basis}
 
+// ═══ XW-04: THE CONTRACT STEP ═══════════════════════════════════════════
+//
+// ONE primary button — "Create the contract" — the ONLY path into contract
+// state (F7: exactly one builder, no second door). Its object is the INPUT
+// CONTRACT of lenscraft/00 component 2, verbatim: the artifact's type and
+// path, the lens/seed-word identity, the raw content, and any load-bearing
+// reference documents. Explicit and minimal — no extra required fields the
+// doc does not name.
+//
+// The synthesis the button triggers is SERVICED (F8): the existing
+// interrogation entry point — the agent-driven path — runs alongside, and
+// its proposed shape fills the contract's identity fields when it arrives.
+// The human's only gate is confirmation, never taxonomy (F31 / R-03
+// generalized): the button triggers judgment; it asks nothing of the human
+// but the thought itself. The yes/no confirmation loop lands with the next
+// wave; until then the contract PARKS here — visible and held.
+//
+// The old ask-the-agent prompt is GONE from the UI: the button IS the ask.
+
+let _contract = null;
+
+async function deskCreateContract() {
+  const raw = (_desk.content || document.getElementById('desk-content')?.value || '').trim();
+  if (raw.length < 12) {
+    _deskContractNote('Give me something to work with first — a sentence or two about what is on your mind.');
+    return;
+  }
+  // THE contract object — field-for-field against lenscraft/00 component 2.
+  // path is null until ingest assigns it (an honest future fact, not unspoken
+  // context); the identity fields fill from the agent's proposal when it
+  // arrives (the _deskContractSyncShape hook).
+  _contract = {
+    type: _desk.type || 'unordered',   // the artifact's type
+    path: null,                        // the artifact's path — assigned at ingest
+    lens: null,                        // the lens identity — the proposal fills it
+    seed_word: null,                   // the seed-word identity — follows the lens
+    content: raw,                      // the raw content
+    references: [],                    // load-bearing reference documents — "any": none declared
+  };
+  _deskContractRender();
+  // The agent-driven synthesis — the SERVICED path (F8). Its proposed shape
+  // fills the contract's identity fields via the sync hook.
+  await deskInterrogate();
+}
+
+// The agent's proposed shape fills the contract's identity fields — the
+// contract is the desk's facts PLUS what the synthesis learned, never a
+// second source.
+function _deskContractSyncShape() {
+  if (!_contract) return;
+  const shape = _INTERROGATE_STATE.reply && _INTERROGATE_STATE.reply.proposed_shape;
+  if (shape && LENS_CONFIGS[shape] && _contract.lens !== shape) {
+    _contract.lens = shape;
+    _contract.seed_word = LENS_CONFIGS[shape].seedWord || null;
+    _deskContractRender();
+  }
+}
+
+function _deskContractNote(msg) {
+  const out = document.getElementById('desk-contract-out');
+  if (out) out.innerHTML =
+    `<div style="color:#dc2626;font-size:12px;margin-top:8px">${escHtml(msg)}</div>`;
+}
+
+function _deskContractRender() {
+  const out = document.getElementById('desk-contract-out');
+  if (!out) return;
+  if (!_contract) { out.innerHTML = ''; return; }
+  const c = _contract;
+  const row = (k, v) => `<div style="display:flex;gap:8px;padding:3px 0;font-size:12.5px">
+    <span style="min-width:140px;color:var(--text-secondary)">${k}</span>
+    <span style="min-width:0;word-break:break-word">${v}</span></div>`;
+  out.innerHTML = `<div class="desk-contract" style="margin-top:12px;padding:12px 14px;border:1px solid var(--border);border-radius:8px;background:var(--bg-tertiary)">
+    <div style="font-size:13px;font-weight:700;margin-bottom:4px">✦ The contract — parked</div>
+    <div style="font-size:11.5px;color:var(--text-secondary);margin-bottom:8px;line-height:1.5">
+      The lens's input contract (lenscraft/00 · component 2) — explicit and minimal.
+      The human's only gate is confirmation; never taxonomy.</div>
+    ${row('Artifact type', escHtml(String(c.type)))}
+    ${row('Artifact path', c.path ? escHtml(c.path) : '<em>assigned at ingest</em>')}
+    ${row('Lens', c.lens ? escHtml(c.lens) : '<em>the agent&rsquo;s proposal fills this</em>')}
+    ${row('Seed word', c.seed_word ? escHtml(c.seed_word) : '<em>follows the lens</em>')}
+    ${row('Raw content', escHtml(c.content.length > 140 ? c.content.slice(0, 140) + '…' : c.content))}
+    ${row('Reference documents', c.references.length ? escHtml(c.references.join(', ')) : '<em>none declared</em>')}
+  </div>`;
+}
+
 // ═══ F31: INTERROGATION ═══════════════════════════════════════════
 //
 // The agent's half of the job. Until now Prism only ever asked an agent to
@@ -4690,6 +4783,7 @@ async function deskInterrogate() {
   }
   _INTERROGATE_STATE.busy = false;
   _deskInterrogateRender();
+  _deskContractSyncShape();   // XW-04: the proposal fills the contract's identity fields
 }
 
 // Collect the typed answers and ask the next round.
