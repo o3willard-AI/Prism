@@ -266,3 +266,159 @@ def summarise_for_record(state: dict) -> str:
             lines.append(f"- *{a.get('question', '').strip()}*")
             lines.append(f"  → {a.get('answer', '').strip()}")
     return "\n".join(lines)
+
+# ── XW-02/05: the reuse-vs-new determination ────────────────────────────────
+# The SAME judgment class the interrogation loop makes — the agent, one
+# call, one JSON reply — reusing the agent-call layer verbatim
+# (adjudicate.select_config + agentic.invoke). NOT a parallel adjudicator.
+#
+# The question: over this library of existing lenses, does an existing lens
+# FIT the input (LEND it), or is a new lens warranted (CRAFT)?
+#
+# "lending"/"crafting" are INTERNAL vocabulary. The record names the
+# disposition (lend|create); the UI surfaces the OUTCOME ("Reusing: <lens>"
+# / "New lens: <name>"), never the phase (Appendix A decision 1: tell the
+# fact, never the phase). The human is never asked (F31 / R-03 generalized).
+
+DISPOSITION_MARKER = "TASK: DISPOSITION"
+
+def build_disposition_prompt(raw: str, library: list) -> str:
+    """The judgment prompt: the library + the input + the one question.
+
+    The reply marker deliberately differs from the interrogation's — the
+    stub (and any other discriminator) keys judges by their prompt's closing
+    instruction, and one unambiguous marker per judge is the whole contract.
+    """
+    lib_lines = [f"- {e.get('name', '?')} [{e.get('shape', '?')}] — {e.get('title', '')}"
+                 for e in (library or [])]
+    lib = "\n".join(lib_lines) if lib_lines else "(the library is empty)"
+    return f"""{DISPOSITION_MARKER}
+
+You are judging reuse-vs-new over Prism's lens library. This judgment is
+SILENT — the human is never asked, and neither option is a form field.
+
+TASK: DISPOSITION
+
+Given the input below and the library of existing lenses, decide:
+- "lend" — an existing lens FITS the input. Name it EXACTLY as it appears
+  in the library.
+- "craft" — no existing lens fits; a new lens is warranted.
+
+LIBRARY:
+{lib}
+
+INPUT:
+{raw}
+
+=== REPLY (JSON only) ===
+
+{{"disposition": "lend" | "craft", "lens": "<exact library name, or null>",
+  "shape": "requirements" | "hypotheses" | "rationalizations",
+  "reasoning": "<one sentence>"}}
+"""
+
+def _coerce_disposition(reply: str) -> dict:
+    """Pull the JSON object out of a disposition reply — the same tolerance
+    as _coerce (fences and prose around it are fine; anything unreadable is
+    NOT a judgment). An unparseable reply becomes CRAFT with the raw text
+    kept: the honest default invents no reuse."""
+    text = (reply or "").strip()
+    obj = None
+    try:
+        obj = json.loads(text)
+    except (ValueError, TypeError):
+        m = re.search(r"\{.*\}", text, re.S)
+        if m:
+            try:
+                obj = json.loads(m.group(0))
+            except (ValueError, TypeError):
+                obj = None
+    if not isinstance(obj, dict):
+        return {"disposition": "craft", "lens": None, "shape": None,
+                "reasoning": "", "parse_failed": True, "raw": text[:800]}
+    disp = str(obj.get("disposition", "")).strip().lower()
+    if disp not in ("lend", "craft"):
+        disp = "craft"
+    shape = str(obj.get("shape", "")).strip().lower()
+    if shape not in SHAPES:
+        shape = None
+    return {"disposition": disp,
+            "lens": (str(obj.get("lens") or "").strip() or None),
+            "shape": shape,
+            "reasoning": str(obj.get("reasoning", "")).strip(),
+            "parse_failed": False, "raw": ""}
+
+def _resolve_named_lens(named, library: list):
+    """The judgment NAMES a lens; the LIBRARY confirms it. A named lens that
+    is not in the library is never deep-linked — a phantom link is a dead
+    door (F8), so the resolver returns None and the caller corrects to craft
+    with the record saying why."""
+    if not named:
+        return None
+    n = named.lower()
+    for e in (library or []):
+        name = (e.get("name") or "").lower()
+        if name and (n in name or name in n):
+            return e
+    return None
+
+def disposition(raw: str, library: list, lens_hint: str = "") -> dict:
+    """The reuse-vs-new determination — one agent call over the library.
+
+    Returns the judgment record (adjudicate._record's vocabulary —
+    verdict/reasoning/questions — beside the disposition fields). No agent
+    means no judgment: the honest default invents nothing, claims no reuse,
+    and the record says UNJUDGED.
+    """
+    cfg, reason = adjudicate.select_config(lens_hint or "requirements-default")
+    if cfg is None:
+        return {
+            "ok": True, "asked": False, "selection": reason,
+            "agent_error": (f"{(reason or {}).get('why', 'No agent is configured.')}"
+                            " No reuse was judged, so nothing is claimed reused."),
+            "disposition": "craft", "lens": None, "lens_path": None,
+            "shape": lens_hint or None,
+            "reason": "No agent is configured — the determination is unjudged;",
+            "judged": False, "verdict": "unavailable", "reasoning": "",
+            "questions": [], "parse_failed": False,
+        }
+    prompt = build_disposition_prompt(raw, library)
+    try:
+        result = agentic.invoke(cfg, prompt)
+    except agentic.AgentConfigError as e:
+        return {
+            "ok": True, "asked": False, "selection": reason,
+            "agent_error": str(e),
+            "disposition": "craft", "lens": None, "lens_path": None,
+            "shape": lens_hint or None,
+            "reason": "The agent could not be reached — the determination is unjudged.",
+            "judged": False, "verdict": "unavailable", "reasoning": "",
+            "questions": [], "parse_failed": False,
+        }
+    parsed = _coerce_disposition(result.get("text", ""))
+    disp, named = parsed["disposition"], parsed["lens"]
+    resolved = None
+    if disp == "lend":
+        resolved = _resolve_named_lens(named, library)
+        if resolved is None:
+            # The named lens is not in the library — corrected to craft, and
+            # the record says why (honesty over a phantom deep link).
+            parsed["note"] = (f"The named lens ({named}) is not in the "
+                              f"library — corrected to craft.")
+            disp = "craft"
+    out = {
+        "ok": True, "asked": True, "selection": reason,
+        "agent": cfg.get("name", ""), "agent_title": cfg.get("title", ""),
+        "model": result.get("model", ""), "elapsed_ms": result.get("elapsed_ms", 0),
+        "disposition": disp,
+        "lens": resolved["name"] if resolved else named,
+        "lens_path": resolved["path"] if resolved else None,
+        "shape": parsed["shape"],
+        "reason": parsed["reasoning"] + ((" " + parsed["note"]) if parsed.get("note") else ""),
+        "judged": True,
+        # The judgment record, in adjudicate._record's vocabulary (one record
+        # shape across Prism's judges): verdict / reasoning / questions.
+        "verdict": disp, "reasoning": parsed["reasoning"], "questions": [],
+        "parse_failed": parsed["parse_failed"],
+    }
+    return out
