@@ -1781,7 +1781,14 @@ async function confirmEmit(relPath, lens, contentId) {
     <div style="max-width:520px">
       <div class="card" style="border-color:#15803d;background:#f0fdf4">
         <div style="font-size:20px;margin-bottom:10px">⬡ Emit &amp; Archive</div>
-        <h3 style="font-size:16px;font-weight:700;margin-bottom:8px">${cfg.noun}: ${name}</h3>
+        <h3 style="font-size:16px;font-weight:700;margin-bottom:8px">${cfg.noun}: ${name}
+          <!-- XW-07: the format FACT — a chip, not a control. The registry
+               has one member; while it does, no format selector exists
+               (R-03 generalized, F8/GN-006). "Expose as MCP resource" would
+               be a CHANNEL door (T-04 shape), never a format option here. -->
+          <span class="emit-format-chip"
+            title="Emission records are markdown — the format registry's one member (XW-07). This chip states a fact; there is no format choice here.">markdown</span>
+        </h3>
         <p style="font-size:13.5px;color:var(--text-secondary);margin-bottom:20px;line-height:1.6">
           This ${cfg.noun.toLowerCase()} will exit Prism. Its file and the associated
           ${cfg.seed} artifact will be moved to
@@ -2113,6 +2120,7 @@ async function renderLedger(area) {
           <div class="rr-meta" style="margin-top:4px">${escHtml(e.path)}</div>
         </div>
         ${e.lens ? `<span class="badge-status badge-${escHtml(e.lens)}">${escHtml(e.lens)}</span>` : ''}
+        ${e.format ? `<span class="ledger-format" title="format: ${escHtml(e.format)}${e.contract_ref ? ` · contract: ${escHtml(e.contract_ref)}` : ''} (XW-07 envelope — a fact, not a choice)">${escHtml(e.format)}</span>` : ''}
         ${judge}
         <span class="ledger-channel ledger-channel-${escHtml(e.channel)}">${escHtml(e.channel)}</span>
         <span style="font-size:12px;color:var(--text-secondary)">${escHtml(e.date || '—')}</span>

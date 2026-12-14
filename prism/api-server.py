@@ -311,6 +311,11 @@ def build_ledger(limit: int = 200) -> list[dict]:
                 "judge": _ledger_judge(text),
                 "verdict": meta.get("verdict", "") or meta.get("status", ""),
                 "date": _ledger_date(meta, rel),
+                # XW-07: additive — records that carry the envelope surface
+                # it; historical records simply have empty strings. The
+                # ledger stays READ-ONLY either way.
+                "format": meta.get("format", ""),
+                "contract_ref": meta.get("contract_ref", ""),
             })
     # archive/<lens>/…: emitted lenses — T-04's File-it destination. The lens
     # comes from the PATH (the folder it was filed under), not the file.
@@ -337,11 +342,55 @@ def build_ledger(limit: int = 200) -> list[dict]:
                     "judge": _ledger_judge(text),
                     "verdict": meta.get("status", ""),
                     "date": _ledger_date(meta, rel),
+                    # XW-07: additive — emitted bundles carry the envelope;
+                    # historical filings surface empty strings.
+                    "format": meta.get("format", ""),
+                    "contract_ref": meta.get("contract_ref", ""),
                 })
     # Newest first; undated entries sink to the bottom of their day, never
     # fabricated with a fake date.
     entries.sort(key=lambda e: (e["date"] or "", e["path"]), reverse=True)
     return entries[:limit]
+
+
+# ── XW-07: emission format interface ────────────────────────────────────────
+#
+# The format registry is the SINGLE source ({markdown} only). The dispatch
+# below is the ONE place that knows how to serialize an emission; nothing
+# duplicates the member list (F9). Unknown formats answer 422 with the
+# supported list — an honest pointer (the R-02 precedent), never a silent
+# fallback, never a 200 with the wrong shape.
+#
+# The load-bearing property is RETRO-RENDERABILITY: the canonical emission
+# object (the sealed contract) survives on disk, so ANY format imagined
+# later renders from retained contracts without recapturing anything.
+# Future formats are NOT enumerated here — the seam is stubbed, not the
+# speculation.
+#
+# MCP is PARKED, deliberately: "expose as MCP resource" is a CHANNEL
+# question (a future output-handling row, T-04 shape — a door with a
+# serviced route that appears only when an operator wires a server),
+# carrying markdown bytes UNCHANGED. It is NOT a format question. The
+# axes must never be re-conflated.
+
+def _serialize_markdown(emission: str) -> bytes:
+    """markdown: the canonical object renders as ITSELF — the retained
+    record IS the bytes. No transformation: retro-renderability is the
+    reason the record survives on disk in the first place."""
+    return emission.encode("utf-8")
+
+# The registry == the serializer map == the single source (F9).
+_EMISSION_FORMAT_SERIALIZERS = {"markdown": _serialize_markdown}
+
+def serialize_emission(emission: str, fmt: str):
+    """The ONE serialization dispatch: (emission record text, format) ->
+    bytes. Reads the registry — one source, one dispatch. Returns
+    (bytes, None) on success, or (None, supported) for an unknown format;
+    the route answers the latter with 422 + the list (F17)."""
+    ser = _EMISSION_FORMAT_SERIALIZERS.get((fmt or "").strip().lower())
+    if ser is None:
+        return None, sorted(_EMISSION_FORMAT_SERIALIZERS)
+    return ser(emission), None
 
 
 def capability_check(lens: str, path: str | None = None) -> dict:
@@ -2465,6 +2514,30 @@ Then
 
             moved = [dest_lens]
 
+            # XW-07: the envelope — written at CREATION, into the emission
+            # record itself. The contract ref is the lens document's stable
+            # stem (its EXISTING identity — not a new invented id scheme);
+            # it survives the move into the archive, so any future format
+            # renders from the retained contract (retro-renderability). The
+            # format is the registry's one member — a fact named on disk,
+            # not a choice offered to anyone.
+            contract_ref = Path(lens_path).stem
+            dest_abs = safe_path(dest_lens)
+            if dest_abs is not None:
+                try:
+                    rec = dest_abs.read_text(encoding="utf-8")
+                    lines = rec.splitlines()
+                    # Into the head block — before the first '---' divider,
+                    # where every other head field lives (parse_frontmatter
+                    # and the ledger read exactly there).
+                    idx = next((i for i, l in enumerate(lines)
+                                if l.strip() == "---"), len(lines))
+                    lines[idx:idx] = ["**Format:** markdown",
+                                      f"**Contract ref:** {contract_ref}"]
+                    dest_abs.write_text("\n".join(lines) + "\n", encoding="utf-8")
+                except OSError:
+                    pass   # the envelope is additive; never fail the emit over it
+
             # Session sidecars travel with the lens into the emission so no
             # ghost paused-session entries survive an emit (F3).
             lens_abs = safe_path(lens_path)
@@ -2498,8 +2571,43 @@ Then
             self.send_json(200, {
                 "ok": True,
                 "emission_path": emission_dir,
-                "moved": moved
+                "moved": moved,
+                # XW-07: the envelope facts, echoed for the UI and the suite.
+                "format": "markdown",
+                "contract_ref": contract_ref,
             })
+
+        elif path == "/emissions/render":
+            # XW-07: the serialization dispatch's HTTP surface — the ONE
+            # route that renders a retained emission record for a requested
+            # format. Unknown format -> 422 with the supported list (F17:
+            # an honest pointer, the R-02 precedent — never a silent
+            # fallback, never a 200 with the wrong shape).
+            body = self.read_body()
+            if not body:
+                return self.send_error_json(400, "Invalid JSON")
+            rel = (body.get("path") or "").strip()
+            fmt = (body.get("format") or "").strip()
+            if not rel:
+                return self.send_error_json(400, "path required")
+            content, err = read_file(rel)
+            if err:
+                return self.send_error_json(404, err)
+            data, supported = serialize_emission(content, fmt)
+            if data is None:
+                return self.send_json(422, {
+                    "ok": False,
+                    "error": f"Unknown emission format: {fmt or '(none)'}",
+                    "supported": supported,
+                    "message": "The format registry is the single source. "
+                               "Registered formats: " + ", ".join(supported) + ".",
+                })
+            self.send_response(200)
+            self.send_header("Content-Type", "text/markdown; charset=utf-8")
+            self.send_header("X-Prism-Format", fmt.lower())
+            self.send_header("Content-Length", str(len(data)))
+            self.end_headers()
+            self.wfile.write(data)
 
         else:
             self.send_error_json(404, "Not found")
