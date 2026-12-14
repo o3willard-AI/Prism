@@ -123,7 +123,7 @@ function post(path_, obj) {
     await page.eval(`(() => { const d=document.getElementById('desk-delta');
       d.value='the f25 clarity-loop probe delta'; d.dispatchEvent(new Event('input')); })()`);
     // O-03: the desk gate — no lens door acts until delta + interrogation output.
-    await page.eval(`_INTERROGATE_STATE.reply = { asked: true, verdict: 'ready', questions: [] }; _deskUpdateLensGate();`);
+    await page.eval(`_contract = { type: "unordered", path: null, lens: "requirements", seed_word: "Genesis", content: "fixture", references: [], interpretation: "fixture interpretation", confirmed: true, status: "ratified" }; _deskUpdateLensGate();`);   // XW-06: the gate keys on contract confirmation
     await page.eval(`document.querySelector('.desk-door[data-lens="requirements"]').click()`);
     await sleep(3500);
     check('a requirements workflow started',

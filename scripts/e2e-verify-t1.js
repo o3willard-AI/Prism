@@ -95,16 +95,18 @@ const reqCount = async () => ((await api('/lenses')).lenses.requirements || []).
         /id="desk-delta"/.test(script) && /_desk\.delta = this\.value/.test(script));
   check('the delta input sits BEFORE the lens doors (commitment)',
         script.indexOf('id="desk-delta"') < script.indexOf('Route it through a lens'));
-  check('deskSubmit blocks on an empty delta with guidance',
-        /if \(!delta\)[\s\S]{0,400}outcome delta/i.test(script.match(/async function deskSubmit[\s\S]*?\n}/)[0]));
+  check('deskSubmit blocks without a RATIFIED contract (XW-06: the gate keys on confirmation)',
+        /_deskGateReason\(\)/.test(script.match(/async function deskSubmit[\s\S]*?\n}/)[0]) &&
+        /Confirm the interpreted outcome/.test(script) &&
+        !/if \(!delta\) \{/.test(script.match(/async function deskSubmit[\s\S]*?\n}/)[0]));
   check('the creation endpoints persist the delta in front matter',
         /\*\*Outcome delta:\*\*/.test(serverSrc));
 
   vm.runInContext(script, sandbox, { timeout: 10000 });
   await sleep(800);   // boot settle
 
-  // ── 1. BLOCK on empty — with guidance, and nothing is created ───────────
-  section('Block on empty');
+  // ── 1. BLOCK without a ratified contract — with guidance, nothing created ─
+  section('Block without confirmation');
   const before = await reqCount();
   await run('renderDesk(document.getElementById("content-area"))');
   byId['desk-content'].value = PROSE;
@@ -116,22 +118,23 @@ const reqCount = async () => ((await api('/lenses')).lenses.requirements || []).
   await run('deskSubmit()');
   await sleep(400);
   const err = byId['desk-error'].textContent;
-  check('empty delta blocks submission with guidance',
-        /outcome delta/i.test(err) && /Checkpoint-A/.test(err), err);
+  check('no contract blocks submission with guidance (XW-06)',
+        /Create the contract first|Confirm the interpreted outcome/.test(err), err);
   check('nothing was ingested and no lens was created',
         sandbox.__chatCfg === null && (await reqCount()) === before,
         `chatCfg=${sandbox.__chatCfg} count=${await reqCount()}`);
-  // Whitespace-only counts as empty.
-  run('_desk.delta = "   "');
+  // An unconfirmed contract also blocks — the human's yes/no IS the gate now.
+  run('_contract = { type: "unordered", path: null, lens: "requirements", seed_word: "Genesis", content: "t1 fixture thought", references: [], interpretation: "t1 fixture reading", confirmed: false, status: "parked" };');
   await run('deskSubmit()');
   await sleep(400);
-  check('whitespace-only delta also blocks',
-        /outcome delta/i.test(byId['desk-error'].textContent));
+  check('an unconfirmed contract also blocks (the yes/no IS the gate)',
+        /Confirm the interpreted outcome/.test(byId['desk-error'].textContent),
+        byId['desk-error'].textContent);
 
-  // ── 2. With a delta: the lens is created and the delta PERSISTS ─────────
+  // ── 2. With a ratified contract: the lens is created and the delta PERSISTS ─
   section('Persist in front matter');
-  run('_desk.delta = ' + JSON.stringify(DELTA));
-  run('_INTERROGATE_STATE.reply = { asked: true, verdict: "ready", questions: [] };');   // O-03: gate satisfied
+  run('_desk.delta = ' + JSON.stringify(DELTA));   // T-01: flows internally until XW-03
+  run('_contract = { type: "unordered", path: null, lens: "requirements", seed_word: "Genesis", content: "t1 fixture thought", references: [], interpretation: "t1 fixture reading", confirmed: true, status: "ratified" };');   // XW-06: the gate keys on contract confirmation
   await run('deskSubmit()');
   await sleep(2500);
   const cfg = sandbox.__chatCfg;

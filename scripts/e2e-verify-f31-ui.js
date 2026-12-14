@@ -263,7 +263,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
       const ov = document.getElementById('desk-override-btn');
       return { locked: !!d && d.disabled, override: !!ov && ov.style.display !== 'none' };
     })()`);
-    check('and the doors stay gated until delta + interrogation (O-03)', gated.locked,
+    check('and the doors stay gated until the contract is confirmed (XW-06)', gated.locked,
           JSON.stringify(gated));
     check('with the override as the only way past', gated.override,
           JSON.stringify(gated));

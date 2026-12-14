@@ -617,11 +617,11 @@ async function renderDesk(area) {
           🔒 Private — exclude from source copies and repo pushes
         </label>
 
-        <!-- T-01: the outcome delta — REQUIRED before lens commitment, and
-             placed before the doors on purpose (desk step order: arrival
-             shape -> outcome delta -> interrogation -> lens commitment ->
-             doors). It becomes the Checkpoint-A ratification object, the
-             measurable at test-light time, and the anchor on the lens. -->
+        <!-- T-01: the outcome delta — Checkpoint-A history, the test-light
+             measurable, and the anchor on the lens. XW-06 moved the
+             ratification GATE to the contract confirmation (yes + the
+             clarity bar); the delta keeps flowing internally until XW-03
+             retires the field from the human-facing surface. -->
         <div style="margin-top:16px">
           <label class="form-label" for="desk-delta" style="font-size:12.5px">
             Outcome delta — what must now be possible downstream that isn’t today?
@@ -630,9 +630,10 @@ async function renderDesk(area) {
             placeholder="e.g. The team can decide X without waiting on Y…"
             value="${escHtml(_desk.delta || '')}" oninput="_desk.delta = this.value; _deskUpdateLensGate()">
           <div style="font-size:11.5px;color:var(--text-secondary);margin-top:5px">
-            Required before a lens is committed. It becomes the Checkpoint-A
-            ratification object, the measurable at test-light time, and the
-            anchor shown on the lens.
+            Flows with the lens: Checkpoint-A history, the measurable at
+            test-light time, and the anchor shown on the lens. The
+            ratification gate is now the contract confirmation — yes + the
+            clarity bar.
           </div>
         </div>
 
@@ -763,27 +764,31 @@ async function deskUploadDocument(file) {
   }
 }
 
-// ── O-03: the desk step order is ENFORCED, not just laid out ────────────
-// Order: arrival shape -> outcome delta (T-01) -> interrogation (F31) ->
-// lens commitment -> doors. No lens-choice affordance is enabled until the
-// interrogation output AND the delta both exist. The override door is the
-// ONLY bypass past the gate, and anything it opens is logged unratified on
-// the lens (the creation endpoints persist the mark).
+// ── O-03 + XW-06: the desk gate is ENFORCED, not just laid out ──────────
+// XW-06 moved the gate: it now keys on CONTRACT CONFIRMATION — the human's
+// yes/no AND the clarity bar (the minimum-context gate). The outcome delta
+// keeps flowing internally (XW-03 retires the field from the human-facing
+// surface); the GATE itself no longer keys on it. The override door remains
+// the ONLY bypass past the gate, and anything it opens is logged unratified
+// on the lens (the creation endpoints persist the mark).
 function _deskGateUnlocked() {
   if (_desk.unratified) return true;                       // the only bypass
-  if (!(_desk.delta || '').trim()) return false;
-  const r = _INTERROGATE_STATE.reply;
-  return !!(r && r.asked !== false);                       // output exists
+  return !!(_contract && _contract.confirmed);             // XW-06: confirmed
 }
 function _deskGateReason() {
   if (_desk.unratified) return null;
-  const missing = [];
-  if (!(_desk.delta || '').trim()) missing.push('the outcome delta');
-  const r = _INTERROGATE_STATE.reply;
-  if (!(r && r.asked !== false)) missing.push('the interrogation output');
-  if (!missing.length) return null;
-  return 'The lens doors stay locked until ' + missing.join(' and ') +
-    ' exist — or use the override, which marks the lens unratified.';
+  if (!_contract) {
+    return 'Create the contract first — the lens doors open once the '
+      + 'interpreted outcome is confirmed (yes + the clarity bar).';
+  }
+  if (_contract.status === 'held') {
+    return _contract.holdReason ||
+      'The clarity bar is not met yet — the context is not sufficient.';
+  }
+  if (!_contract.confirmed) {
+    return 'Confirm the interpreted outcome — yes or no — before committing a lens.';
+  }
+  return null;
 }
 function _deskGateLocked() { return _deskGateReason() !== null; }
 function _deskUpdateLensGate() {
@@ -1186,22 +1191,14 @@ async function deskSubmit() {
   errEl.textContent = '';
   if (!content) { errEl.textContent = 'Add the raw thought first — the lens needs light to refract.'; return; }
 
-  // T-01: the outcome delta is REQUIRED before lens commitment. Blocking
-  // with guidance (not silently) is the point: the delta becomes the
-  // Checkpoint-A ratification object and the test-light measurable, so a
-  // lens without one has nothing to be ratified against.
-  // O-03: the override is the ONLY bypass past this gate — and a lens opened
-  // through it is logged unratified below.
+  // XW-06: the gate keys on CONTRACT CONFIRMATION (yes + the clarity bar),
+  // not on the outcome-delta field. The delta keeps flowing internally — the
+  // input, the payload, and the persistence are untouched until XW-03 retires
+  // the field from the human-facing surface. The override remains the only
+  // bypass, and a lens opened through it is logged unratified below.
   const unrat = !!_desk.unratified;
-  const delta = (_desk.delta || '').trim();
+  const delta = (_desk.delta || '').trim();   // T-01: flows internally for now
   if (!unrat) {
-    if (!delta) {
-      errEl.textContent = 'Name the outcome delta first — what must now be possible downstream that isn\'t today? ' +
-        'It becomes the Checkpoint-A ratification object and the measurable at test-light time.';
-      const el = document.getElementById('desk-delta');
-      if (el) el.focus();
-      return;
-    }
     const gate = _deskGateReason();
     if (gate) { errEl.textContent = gate; return; }
   }
@@ -4679,15 +4676,25 @@ async function deskCreateContract() {
 
 // The agent's proposed shape fills the contract's identity fields — the
 // contract is the desk's facts PLUS what the synthesis learned, never a
-// second source.
+// second source. XW-06: the interpreted outcome (ONE sentence) rides along
+// too, so the confirmation screen states it verbatim.
 function _deskContractSyncShape() {
   if (!_contract) return;
-  const shape = _INTERROGATE_STATE.reply && _INTERROGATE_STATE.reply.proposed_shape;
+  const r = _INTERROGATE_STATE.reply;
+  if (!r || r.parse_failed || r.asked === false) return;
+  let changed = false;
+  const interp = (r.understanding || r.outcome || '').trim();
+  if (interp && _contract.interpretation !== interp) {
+    _contract.interpretation = interp;
+    changed = true;
+  }
+  const shape = r.proposed_shape;
   if (shape && LENS_CONFIGS[shape] && _contract.lens !== shape) {
     _contract.lens = shape;
     _contract.seed_word = LENS_CONFIGS[shape].seedWord || null;
-    _deskContractRender();
+    changed = true;
   }
+  if (changed) _deskContractRender();
 }
 
 function _deskContractNote(msg) {
@@ -4705,7 +4712,8 @@ function _deskContractRender() {
     <span style="min-width:140px;color:var(--text-secondary)">${k}</span>
     <span style="min-width:0;word-break:break-word">${v}</span></div>`;
   out.innerHTML = `<div class="desk-contract" style="margin-top:12px;padding:12px 14px;border:1px solid var(--border);border-radius:8px;background:var(--bg-tertiary)">
-    <div style="font-size:13px;font-weight:700;margin-bottom:4px">✦ The contract — parked</div>
+    <div style="font-size:13px;font-weight:700;margin-bottom:4px">✦ The contract — ${
+      c.status === 'ratified' ? 'ratified' : c.status === 'held' ? 'held (the bar is not met)' : 'parked'}</div>
     <div style="font-size:11.5px;color:var(--text-secondary);margin-bottom:8px;line-height:1.5">
       The lens's input contract (lenscraft/00 · component 2) — explicit and minimal.
       The human's only gate is confirmation; never taxonomy.</div>
@@ -4715,7 +4723,99 @@ function _deskContractRender() {
     ${row('Seed word', c.seed_word ? escHtml(c.seed_word) : '<em>follows the lens</em>')}
     ${row('Raw content', escHtml(c.content.length > 140 ? c.content.slice(0, 140) + '…' : c.content))}
     ${row('Reference documents', c.references.length ? escHtml(c.references.join(', ')) : '<em>none declared</em>')}
+    ${_deskContractConfirmHtml()}
   </div>`;
+}
+
+// XW-06: the confirmation screen — the interpreted outcome in ONE sentence,
+// and the ONE question the human answers: yes or no. No free text, no
+// multi-choice, no taxonomy (F31 / R-03 generalized). The clarity bar is
+// EVIDENCE, read from its single source (confidence-thresholds.md via
+// /thresholds) — never a control, and it never vetoes a yes by itself; but
+// ratification requires BOTH yes AND threshold-pass (the bar is the
+// minimum-context gate).
+function _deskContractConfirmHtml() {
+  const c = _contract;
+  const r = _INTERROGATE_STATE.reply;
+  const interpretation = (c.interpretation || (r && (r.understanding || r.outcome)) || '').trim();
+  if (c.status === 'ratified') {
+    return `<div class="desk-confirm desk-confirm-ratified" style="margin-top:12px;padding:10px 12px;border:1px solid #bbf7d0;border-radius:8px;background:#f0fdf4;font-size:12.5px">
+      ✦ Ratified — your yes, and the clarity bar is met. The lens doors are open.</div>`;
+  }
+  if (interpretation && r && r.asked !== false && !r.parse_failed) {
+    const lensKey = (c.lens || '') + '-default';
+    const meta = _thresholdMeta;
+    const bar = meta && meta.thresholds && meta.thresholds[lensKey]
+      ? meta.thresholds[lensKey].threshold : (meta ? meta.default : null);
+    const reached = r.verdict === 'ready';
+    return `<div class="desk-confirm" style="margin-top:12px;padding:12px;border:1px solid var(--border);border-radius:8px;background:var(--bg-tertiary)">
+      <div style="font-size:12px;font-weight:700;margin-bottom:6px">✦ The interpreted outcome — one sentence:</div>
+      <div style="font-size:13px;line-height:1.55;margin-bottom:8px">“${escHtml(interpretation)}”</div>
+      <div style="font-size:11.5px;color:var(--text-secondary);margin-bottom:10px;line-height:1.5">
+        Clarity bar: ${bar === null ? '—' : bar + '%'}${c.lens ? ` (${escHtml(c.lens)})` : ''} —
+        ${reached ? 'the agent&rsquo;s synthesis reached it.' : 'the agent&rsquo;s synthesis has NOT reached it yet.'}
+        Source: confidence-thresholds.md — the single source. The bar is evidence, not a control.</div>
+      ${c.status === 'held' ? `<div style="font-size:12px;color:#b45309;margin-bottom:10px;line-height:1.5">${escHtml(c.holdReason || '')}</div>` : ''}
+      <div class="desk-confirm-actions" style="display:flex;gap:8px;flex-wrap:wrap">
+        <button class="btn btn-sm" onclick="deskConfirmYes()">Yes — that&rsquo;s what I&rsquo;m building</button>
+        <button class="btn btn-ghost btn-sm" onclick="deskConfirmNo()">No — keep asking</button>
+      </div>
+    </div>`;
+  }
+  if (c.status === 'held') {
+    return `<div class="desk-confirm" style="margin-top:12px;padding:10px 12px;border:1px solid #fde68a;border-radius:8px;background:#fffbeb;font-size:12px;color:#92400e;line-height:1.5">${escHtml(c.holdReason || 'The clarity bar is not met yet.')}</div>`;
+  }
+  return '';
+}
+
+// XW-06: the human authority. "Yes" ratifies ONLY with the bar met — the
+// clarity bar is the minimum-context gate, read from its ONE source
+// (confidence-thresholds.md via /thresholds); the agent's synthesis verdict
+// is the loop's own judgment against the bar stated in every prompt
+// (mechanics unchanged). Yes below the bar: an honest hold — the bar never
+// vetoes a yes by itself, but ratification requires BOTH.
+async function deskConfirmYes() {
+  if (!_contract) return;
+  const r = _INTERROGATE_STATE.reply;
+  const meta = await _wfLoadThresholds();
+  const lensKey = (_contract.lens || '') + '-default';
+  const bar = meta && meta.thresholds && meta.thresholds[lensKey]
+    ? meta.thresholds[lensKey].threshold : (meta ? meta.default : null);
+  const passed = !!(r && r.asked !== false && !r.parse_failed &&
+                    r.verdict === 'ready' && (_contract.interpretation || '').trim());
+  if (passed) {
+    _contract.confirmed = true;
+    _contract.status = 'ratified';
+    toast('✦ Ratified — yes, and the clarity bar is met');
+  } else {
+    _contract.confirmed = false;
+    _contract.status = 'held';
+    _contract.holdReason = r && r.asked !== false
+      ? 'Your yes is noted — but the context is not yet sufficient: the agent\'s synthesis has not reached this lens\'s clarity bar'
+        + (bar === null ? '' : ` (${bar}%)`) + '. Answer the open questions, or use the override — which marks the lens unratified.'
+      : 'Your yes is noted — but the agent was never asked, so there is no synthesis to stand behind. The override remains the way past, and marks the lens unratified.';
+  }
+  _deskContractRender();
+  _deskUpdateLensGate();
+}
+
+// XW-06: "No" re-enters the EXISTING one-question-at-a-time PM loop for
+// refinement (F7: no new dialog machinery). Open questions come back; a
+// ready synthesis without questions asks another round through the SAME
+// entry point.
+function deskConfirmNo() {
+  if (!_contract) return;
+  _contract.confirmed = false;
+  _contract.status = 'refining';
+  _deskContractRender();
+  _deskUpdateLensGate();
+  const r = _INTERROGATE_STATE.reply;
+  if (r && r.questions && r.questions.length) {
+    _deskInterrogateRender();   // the questions are already on the card
+    _deskInterrogateNote('No — fine. Answer the questions and the interpretation refines.');
+  } else {
+    deskInterrogate();          // another round through the SAME loop
+  }
 }
 
 // ═══ F31: INTERROGATION ═══════════════════════════════════════════
