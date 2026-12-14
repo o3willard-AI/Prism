@@ -100,6 +100,15 @@ const reqCount = async () => ((await api('/lenses')).lenses.hypotheses || []).le
   check('ONE builder: deskCreateContract is the only path into contract state',
         (script.match(/_contract = \{/g) || []).length === 1 &&
         /function deskCreateContract\(/.test(script));
+  // XW-06: the confirmation loop + the gate reading the bar from its single source.
+  check('the confirmation handlers exist and the bar is read from its single source (XW-06)',
+        /async function deskConfirmYes/.test(script) &&
+        /function deskConfirmNo/.test(script) &&
+        /_wfLoadThresholds\(\)/.test(script) &&
+        /r\.verdict === 'ready'/.test(script));
+  check('"no" re-enters the EXISTING PM loop — no new dialog machinery (F7)',
+        /_deskInterrogateRender\(\)/.test(script) &&
+        !/deskRefineDialog|refinement-dialog/i.test(script));
   // The definition anchor: the doc NAMES the fields the object must carry.
   check('lenscraft/00 component 2 names the contract fields (the anchor)',
         /### 2\. Input contract/.test(DOC) &&
@@ -169,9 +178,70 @@ const reqCount = async () => ((await api('/lenses')).lenses.hypotheses || []).le
           /hypotheses/.test(byId['desk-contract-out'].innerHTML) &&
           /Epiphany/.test(byId['desk-contract-out'].innerHTML));
 
-    // ── 5. Committing consumes the contract (the state resets with the desk) ─
+    // ── 5. The yes/no confirmation loop — BOTH WAYS (XW-06) ────────────────────
+    section('The confirmation loop (XW-06)');
+    // A ready synthesis WITH an interpretation: the confirmation screen states
+    // it as one sentence and offers exactly yes/no.
+    const SENTENCE = `The team can decide ${TOKEN} without waiting on the review queue.`;
+    run(`_INTERROGATE_STATE.reply = { asked: true, verdict: "ready", questions: [], proposed_shape: "hypotheses", understanding: ${JSON.stringify(SENTENCE)} };`);
+    run('_deskContractSyncShape()');
+    run('_deskContractRender()');
+    let confCard = byId['desk-contract-out'].innerHTML;
+    check('the confirmation screen states the interpretation as ONE sentence',
+          confCard.includes(SENTENCE), confCard.slice(0, 140));
+    check('and offers ONLY yes/no — no free text, no multi-choice, no taxonomy',
+          (confCard.match(/<button/g) || []).length === 2 &&
+          /deskConfirmYes\(\)/.test(confCard) && /deskConfirmNo\(\)/.test(confCard) &&
+          !/<input|<textarea|<select/.test(confCard),
+          `buttons=${(confCard.match(/<button/g) || []).length}`);
+    // The bar is EVIDENCE from the single source — the hypotheses bar is 85%.
+    check('the clarity bar is surfaced as evidence from its single source (85% for hypotheses)',
+          /85%/.test(confCard) && /confidence-thresholds\.md/.test(confCard), confCard.slice(0, 200));
+
+    // YES + threshold-pass -> RATIFY.
+    await run('deskConfirmYes()');
+    await sleep(400);
+    const cA = JSON.parse(run('JSON.stringify(_contract)'));
+    check('yes + threshold-pass RATIFIES',
+          cA.confirmed === true && cA.status === 'ratified', JSON.stringify(cA).slice(0, 120));
+    check('the ratified card says so, and the gate is open',
+          /Ratified/.test(byId['desk-contract-out'].innerHTML) && run('_deskGateLocked()') === false);
+
+    // YES + threshold-below -> the honest hold (the bar never vetoes the yes
+    // by itself, but ratification requires BOTH).
+    run('_desk.content = ' + JSON.stringify(PROSE));
+    await run('deskCreateContract()');          // rebuild — the synthesis is honest (no agent here)
+    await sleep(500);
+    run(`_INTERROGATE_STATE.reply = { asked: true, verdict: "need_more", questions: ["What must the team decide without waiting?"], understanding: "A first reading of the problem." };`);
+    run('_deskContractSyncShape()');
+    await run('deskConfirmYes()');
+    await sleep(400);
+    const cB = JSON.parse(run('JSON.stringify(_contract)'));
+    check('yes + threshold-below does NOT ratify — the honest hold',
+          cB.confirmed === false && cB.status === 'held', JSON.stringify(cB).slice(0, 120));
+    check('the hold states WHY (context not sufficient) and keeps the human in the loop',
+          /not yet sufficient|clarity bar/.test(byId['desk-contract-out'].innerHTML),
+          byId['desk-contract-out'].innerHTML.slice(0, 140));
+    check('the doors stay locked on a hold', run('_deskGateLocked()') === true);
+
+    // NO -> back into the EXISTING one-question-at-a-time PM loop.
+    run('deskConfirmNo()');
+    await sleep(300);
+    check('no re-enters the PM loop — the open question comes back for refinement',
+          /What must the team decide without waiting\?/.test(byId['desk-interrogate-out'].innerHTML),
+          byId['desk-interrogate-out'].innerHTML.slice(0, 120));
+    check('and nothing is ratified on a "no"',
+          JSON.parse(run('JSON.stringify(_contract)')).status === 'refining');
+
+    // ── 6. Committing consumes the contract (the state resets with the desk) ──
     section('Commitment consumes the contract');
-    run('_desk.delta = "the xw-contract suite delta"');   // O-03 gate: delta + interrogation output
+    run(`_INTERROGATE_STATE.reply = { asked: true, verdict: "ready", questions: [], proposed_shape: "hypotheses", understanding: "The ratified reading for the commitment test." };`);
+    run('_deskContractSyncShape()');
+    await run('deskConfirmYes()');
+    await sleep(400);
+    check('the contract is ratified through the real yes path before commitment',
+          JSON.parse(run('JSON.stringify(_contract)')).status === 'ratified');
+    run('_desk.delta = "the xw-contract suite delta"');   // T-01: flows internally until XW-03
     run('_desk.lens = "hypotheses"');
     run('_deskPrivate = true');   // like t1: private submit — no source mirror to clean up
     const before = await reqCount();

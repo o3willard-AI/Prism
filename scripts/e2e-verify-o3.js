@@ -89,7 +89,7 @@ const apiDel = (p) => fetch(FRONT + '/prism/api' + p, { method: 'DELETE' });
 const run = (expr, t = 15000) => vm.runInContext(expr, sandbox, { timeout: t });
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 const reqCount = async () => ((await api('/lenses')).lenses.requirements || []).length;
-const RESET_DESK = `_desk = { content: '', type: 'unordered', lens: null, fileLoaded: null, delta: '', unratified: false }; _INTERROGATE_STATE.reply = null; _INTERROGATE_STATE.answers = [];`;
+const RESET_DESK = `_desk = { content: '', type: 'unordered', lens: null, fileLoaded: null, delta: '', unratified: false }; _INTERROGATE_STATE.reply = null; _INTERROGATE_STATE.answers = []; _contract = null;`;
 
 (async () => {
   // ── 0. Static shape: the order is in the template, the gate is in the code ─
@@ -121,8 +121,8 @@ const RESET_DESK = `_desk = { content: '', type: 'unordered', lens: null, fileLo
   await sleep(800);   // boot settle
 
   try {
-    // ── 1. The doors render LOCKED with content + delta but no interrogation ─
-    section('No lens affordance before interrogation output');
+    // ── 1. The doors render LOCKED with content + delta but no contract ─────
+    section('No lens affordance before a ratified contract');
     run(RESET_DESK);
     run('_desk.content = ' + JSON.stringify(PROSE));
     run('_desk.delta = "the o3 gate delta"');
@@ -131,8 +131,8 @@ const RESET_DESK = `_desk = { content: '', type: 'unordered', lens: null, fileLo
     check('the lens doors render LOCKED (disabled + locked class)',
           /data-lens="requirements"[^>]*disabled/.test(html) &&
           /desk-door-locked/.test(html));
-    check('the gate note says why, and the override door is offered',
-          /desk-gate-note/.test(html) && /stay locked/.test(html) &&
+    check('the gate note says why (XW-06: the gate keys on confirmation), and the override is offered',
+          /desk-gate-note/.test(html) && /Create the contract first/.test(html) &&
           /desk-override-btn/.test(html) && /I'm sure — pick for me/.test(html));
 
     // ── 2. A locked door does not ACT ─────────────────────────────────────────
@@ -145,7 +145,7 @@ const RESET_DESK = `_desk = { content: '', type: 'unordered', lens: null, fileLo
           sandbox.__chatCfg === null && (await reqCount()) === before,
           `chatCfg=${sandbox.__chatCfg}`);
     check('and says why (the gate reason reaches the human)',
-          /stay locked/.test(byId['desk-error'].textContent),
+          /Create the contract first/.test(byId['desk-error'].textContent),
           byId['desk-error'].textContent);
     run('_desk.lens = "requirements"');
     await run('deskSubmit()');
@@ -153,26 +153,35 @@ const RESET_DESK = `_desk = { content: '', type: 'unordered', lens: null, fileLo
     check('deskSubmit refuses too — the gate is not a UI-only nicety',
           sandbox.__chatCfg === null && (await reqCount()) === before);
 
-    // ── 3. Neither half alone opens the gate ──────────────────────────────────
-    section('Neither half alone opens the gate');
+    // ── 3. The gate keys on CONFIRMATION — not on the old halves ─────────────
+    section('The gate keys on contract confirmation (XW-06)');
+    // A delta + interrogation output with NO contract does NOT open the gate:
+    // the gate moved to the contract confirmation.
     run('_INTERROGATE_STATE.reply = { asked: true, verdict: "ready", questions: [] };');
-    run('_desk.delta = ""');
-    run("deskLensDoor('requirements')");
-    await sleep(400);
-    check('interrogation output WITHOUT a delta still locks the doors',
-          sandbox.__chatCfg === null && /outcome delta/.test(byId['desk-error'].textContent),
-          byId['desk-error'].textContent);
     run('_desk.delta = "the o3 gate delta"');
-    run('_INTERROGATE_STATE.reply = null');
     run("deskLensDoor('requirements')");
     await sleep(400);
-    check('a delta WITHOUT interrogation output still locks the doors',
-          sandbox.__chatCfg === null && /interrogation output/.test(byId['desk-error'].textContent),
+    check('delta + interrogation output WITHOUT a contract still locks the doors',
+          sandbox.__chatCfg === null && /Create the contract first/.test(byId['desk-error'].textContent),
+          byId['desk-error'].textContent);
+    // An unconfirmed contract does not open it either — the yes/no IS the gate.
+    const SEED_CONTRACT = (extra) => `_contract = { type: "unordered", path: null, lens: "requirements", seed_word: "Genesis", content: "o3 fixture thought", references: [], interpretation: "o3 fixture interpretation", confirmed: ${extra.confirmed}, status: "${extra.status}"${extra.holdReason ? `, holdReason: "${extra.holdReason}"` : ''} };`;
+    run(SEED_CONTRACT({ confirmed: false, status: 'parked' }));
+    run("deskLensDoor('requirements')");
+    await sleep(400);
+    check('an UNCONFIRMED contract still locks the doors',
+          sandbox.__chatCfg === null && /Confirm the interpreted outcome/.test(byId['desk-error'].textContent),
+          byId['desk-error'].textContent);
+    run(SEED_CONTRACT({ confirmed: false, status: 'held', holdReason: 'the o3 hold: context not sufficient' }));
+    run("deskLensDoor('requirements')");
+    await sleep(400);
+    check('a HELD contract (the bar not met) keeps the doors locked — the honest hold',
+          sandbox.__chatCfg === null && /o3 hold: context not sufficient/.test(byId['desk-error'].textContent),
           byId['desk-error'].textContent);
 
-    // ── 4. delta + interrogation output -> the gate opens, no mark ────────────
-    section('The gate opens on delta + interrogation output');
-    run('_INTERROGATE_STATE.reply = { asked: true, verdict: "ready", questions: [] };');
+    // ── 4. A ratified contract -> the gate opens, no mark ─────────────────────
+    section('The gate opens on contract confirmation');
+    run(SEED_CONTRACT({ confirmed: true, status: 'ratified' }));
     await run('renderDesk(document.getElementById("content-area"))');
     const openHtml = byId['content-area'].innerHTML;
     check('the doors render unlocked and the override disappears (no dead door)',
@@ -182,7 +191,7 @@ const RESET_DESK = `_desk = { content: '', type: 'unordered', lens: null, fileLo
     run("deskLensDoor('requirements')");
     await sleep(2500);
     const cfg = sandbox.__chatCfg;
-    check('the door acts once the gate is open', !!cfg &&
+    check('the door acts once the contract is ratified', !!cfg &&
           String(cfg.artifactPath || '').startsWith('requirements/'),
           JSON.stringify(cfg && cfg.artifactPath));
     if (cfg && cfg.artifactPath) toDelete.push(cfg.artifactPath);
