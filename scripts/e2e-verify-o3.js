@@ -95,11 +95,14 @@ const RESET_DESK = `_desk = { content: '', type: 'unordered', lens: null, fileLo
   // ── 0. Static shape: the order is in the template, the gate is in the code ─
   section('Step order + gate shape');
   const iDelta  = script.indexOf('id="desk-delta"');
-  const iAsk    = script.indexOf('id="desk-interrogate-btn"');
+  // XW-04: the contract-step button ("Create the contract") now sits at the
+  // step-order position the old interrogation button held — delta -> contract
+  // step -> lens commitment.
+  const iAsk    = script.indexOf('id="desk-contract-btn"');
   const iDoors  = script.indexOf('Route it through a lens');
-  check('the template order is delta -> interrogation -> lens commitment',
+  check('the template order is delta -> contract step -> lens commitment',
         iDelta > 0 && iDelta < iAsk && iAsk < iDoors,
-        `delta@${iDelta} ask@${iAsk} doors@${iDoors}`);
+        `delta@${iDelta} contract@${iAsk} doors@${iDoors}`);
   check('the override door exists ("I\'m sure — pick for me")',
         /I'm sure — pick for me/.test(script) && /function deskOverridePick/.test(script));
   check('the override is the ONLY bypass: the gate lives in deskLensDoor and deskSubmit',

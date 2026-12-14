@@ -87,12 +87,15 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
     await sleep(1200);
 
     section('The door exists and is a peer, not a footnote');
-    const hasBtn = await page.eval(`!!document.getElementById('desk-interrogate-btn')`);
-    check('the Table offers "ask the agent"', hasBtn);
+    // XW-04: the interrogation entry point now lives behind the contract step
+    // — the "Create the contract" button. The conversation itself is
+    // unchanged (the sections below drive deskInterrogate() directly).
+    const hasBtn = await page.eval(`!!document.getElementById('desk-contract-btn')`);
+    check('the Table offers "Create the contract" (XW-04)', hasBtn);
     // It must be reachable and legible — the earlier queue bug was a real control
     // rendered as invisible footer chrome, so assert the class that makes it a door.
     const cls = await page.eval(
-      `document.getElementById('desk-interrogate-btn').className`);
+      `document.getElementById('desk-contract-btn').className`);
     check('it is styled as a desk door, like the lens doors',
           /desk-door/.test(cls), cls);
     const doors = await page.eval(
