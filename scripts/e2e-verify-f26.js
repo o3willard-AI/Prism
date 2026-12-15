@@ -180,10 +180,7 @@ const GOOD_PRD = [
     check('the clarity bar is shown before choosing a lens', bar !== 'NO BAR');
     check('and shows the requirements bar at 95%', /requirements 95%/.test(bar), bar.slice(0,90));
 
-    // T-01: the desk requires the outcome delta before lens commitment.
-    await page.eval(`(() => { const d=document.getElementById('desk-delta');
-      d.value='the f26 clarity-loop probe delta'; d.dispatchEvent(new Event('input')); })()`);
-    // O-03: the desk gate — no lens door acts until delta + interrogation output.
+    // XW-06: the desk gate — no lens door acts until the contract is confirmed.
     await page.eval(`_contract = { type: "unordered", path: null, lens: "requirements", seed_word: "Genesis", content: "fixture", references: [], interpretation: "fixture interpretation", confirmed: true, status: "ratified" }; _deskUpdateLensGate();`);   // XW-06: the gate keys on contract confirmation
     await page.eval(`document.querySelector('.desk-door[data-lens="requirements"]').click()`);
     await sleep(3500);

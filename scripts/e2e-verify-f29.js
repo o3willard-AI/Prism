@@ -218,38 +218,28 @@ const header = (page) => page.eval(
     })()`);
     check('a fresh item carries no stale door (the nudge is for waiting fog)', freshClean);
 
-    // The door OPENS a delta-or-discard panel; an empty delta is refused with
-    // guidance; a named delta loads the thought into the desk WITH it — the
-    // same T-01 field, the same single creation path.
+    // XW-03: the door OPENS a keep-or-discard panel — the delta framing died
+    // with the human field (the synthesis derives the delta at contract
+    // time). Keep loads the thought into Transmit; no delta input anywhere.
     const stalePath = await page.eval(`(() => {
       const r = [...document.querySelectorAll('.desk-queue-list .desk-continue-row')]
         .find(x => x.dataset.queueName === ${JSON.stringify(staleName)});
       return r ? r.dataset.queuePath : null; })()`);
     await page.eval(`_deskQueueWhy(${JSON.stringify(stalePath)})`);
     await sleep(300);
-    check('the door opens the delta-or-discard panel',
+    check('the door opens the keep-or-discard panel',
           await page.eval(`(() => { const p = document.querySelector('.desk-queue-why');
             return !!p && p.style.display !== 'none'; })()`));
-    await page.eval(`_deskQueueKeep(${JSON.stringify(stalePath)})`);
-    await sleep(300);
-    check('an unnamed delta is refused with guidance (not silently kept)',
+    check('the panel asks keep-or-discard — never a delta (XW-03)',
           await page.eval(`(() => { const p = document.querySelector('.desk-queue-why');
-            const e = p.querySelector('[id$="-err"]');
-            return !!e && e.style.display !== 'none'; })()`));
-    check('and nothing was loaded into the desk',
-          (await page.eval('document.getElementById("desk-content").value')) === '');
-    const KEEP_DELTA = `the t6 stale-fog keep delta ${SINGLE}`;
-    await page.eval(`(() => {
-      const p = document.querySelector('.desk-queue-why');
-      p.querySelector('input').value = ${JSON.stringify(KEEP_DELTA)};
-    })()`);
+            return !p.querySelector('input') && !p.querySelector('textarea')
+              && /Keep it/.test(p.textContent) && /Discard/.test(p.textContent); })()`));
     await page.eval(`_deskQueueKeep(${JSON.stringify(stalePath)})`);
     await sleep(2500);
     const kept = JSON.parse(await page.eval(`JSON.stringify({
-      content: document.getElementById('desk-content').value, delta: _desk.delta })`));
-    check('a named delta loads the thought into the desk WITH the delta',
-          kept.delta === KEEP_DELTA, String(kept.delta));
-    check('the thought itself made it to the Table', kept.content.length > 0);
+      content: document.getElementById('desk-content').value })`));
+    check('keep loads the thought into Transmit (the synthesis names the delta later)',
+          kept.content.length > 0, String(kept.content).slice(0, 60));
 
     // ── 4. Find it by CONTENT, which is how a person remembers it ─────
     section('Filtering');

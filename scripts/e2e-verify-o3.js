@@ -1,20 +1,22 @@
-// Prism end-to-end regression test — O-03: the desk step order is enforced.
+// Prism end-to-end regression test — O-03 (+ XW-06/XW-03 updates): the desk
+// gate is ENFORCED, not just laid out.
 //
-// Order: arrival shape -> outcome delta (T-01) -> interrogation (F31) ->
-// lens commitment -> doors. No lens-choice affordance is enabled before the
-// interrogation output AND the delta both exist; the manual override door
-// ("I'm sure — pick for me") is the ONLY bypass past the gate, and anything
-// it opens is logged on the lens as unratified.
+// Order: arrival shape -> contract step (XW-04) -> lens commitment -> doors.
+// XW-06 moved the gate to CONTRACT CONFIRMATION (yes + the clarity bar); the
+// human-facing delta field is GONE (XW-03 — the delta is system-derived).
+// The manual override door ("I'm sure — pick for me") is the ONLY bypass
+// past the gate, and anything it opens is logged on the lens as unratified.
 //
 // This suite proves it against the REAL backend and the REAL app.js (DOM
 // stubbed only):
-//   - the template physically encodes the step order
-//   - the lens doors render LOCKED until delta + interrogation output exist
+//   - the template physically encodes the step order (no delta field)
+//   - the lens doors render LOCKED until a ratified contract exists
 //   - a locked door does not act (deskLensDoor and deskSubmit both refuse)
-//   - interrogation output alone, or delta alone, does not open the gate
-//   - delta + interrogation output opens it — and the lens carries NO
-//     unratified mark
-//   - the override opens it alone — and the lens is LOGGED unratified
+//   - an unconfirmed contract, or interrogation output without one, keeps
+//     them locked
+//   - a ratified contract opens them — and the lens carries NO unratified
+//     mark
+//   - the override opens them alone — and the lens is LOGGED unratified
 //   - the override flag resets with the desk after a successful submit
 //
 // Prereqs: the Prism stack up (scripts/start.sh). Env from scripts/lib/env.js.
@@ -41,7 +43,7 @@ function check(name, cond, detail) {
 function section(s) { console.log('\n' + s); }
 
 const TOKEN = 'o3desk' + Date.now().toString(36);
-const PROSE = `We keep blocking on the review queue. ${TOKEN}: name the delta, then ask.`;
+const PROSE = `We keep blocking on the review queue. ${TOKEN}: create the contract, then confirm.`;
 
 // Cleanup ledger — everything this suite creates is removed in `finally`.
 const toDelete = [];
@@ -89,20 +91,17 @@ const apiDel = (p) => fetch(FRONT + '/prism/api' + p, { method: 'DELETE' });
 const run = (expr, t = 15000) => vm.runInContext(expr, sandbox, { timeout: t });
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 const reqCount = async () => ((await api('/lenses')).lenses.requirements || []).length;
-const RESET_DESK = `_desk = { content: '', type: 'unordered', lens: null, fileLoaded: null, delta: '', unratified: false }; _INTERROGATE_STATE.reply = null; _INTERROGATE_STATE.answers = []; _contract = null;`;
+const RESET_DESK = `_desk = { content: '', type: 'unordered', lens: null, fileLoaded: null, unratified: false }; _INTERROGATE_STATE.reply = null; _INTERROGATE_STATE.answers = []; _contract = null;`;
 
 (async () => {
   // ── 0. Static shape: the order is in the template, the gate is in the code ─
   section('Step order + gate shape');
-  const iDelta  = script.indexOf('id="desk-delta"');
-  // XW-04: the contract-step button ("Create the contract") now sits at the
-  // step-order position the old interrogation button held — delta -> contract
-  // step -> lens commitment.
+  // XW-03: the delta field is GONE — the contract step IS the order now.
   const iAsk    = script.indexOf('id="desk-contract-btn"');
   const iDoors  = script.indexOf('Route it through a lens');
-  check('the template order is delta -> contract step -> lens commitment',
-        iDelta > 0 && iDelta < iAsk && iAsk < iDoors,
-        `delta@${iDelta} contract@${iAsk} doors@${iDoors}`);
+  check('the template order is contract step -> lens commitment (XW-03: no delta field)',
+        !/id="desk-delta"/.test(script) && iAsk > 0 && iAsk < iDoors,
+        `contract@${iAsk} doors@${iDoors}`);
   check('the override door exists ("I\'m sure — pick for me")',
         /I'm sure — pick for me/.test(script) && /function deskOverridePick/.test(script));
   check('the override is the ONLY bypass: the gate lives in deskLensDoor and deskSubmit',
@@ -121,11 +120,10 @@ const RESET_DESK = `_desk = { content: '', type: 'unordered', lens: null, fileLo
   await sleep(800);   // boot settle
 
   try {
-    // ── 1. The doors render LOCKED with content + delta but no contract ─────
+    // ── 1. The doors render LOCKED with content but no contract ───────────
     section('No lens affordance before a ratified contract');
     run(RESET_DESK);
     run('_desk.content = ' + JSON.stringify(PROSE));
-    run('_desk.delta = "the o3 gate delta"');
     await run('renderDesk(document.getElementById("content-area"))');
     const html = byId['content-area'].innerHTML;
     check('the lens doors render LOCKED (disabled + locked class)',
@@ -155,13 +153,13 @@ const RESET_DESK = `_desk = { content: '', type: 'unordered', lens: null, fileLo
 
     // ── 3. The gate keys on CONFIRMATION — not on the old halves ─────────────
     section('The gate keys on contract confirmation (XW-06)');
-    // A delta + interrogation output with NO contract does NOT open the gate:
-    // the gate moved to the contract confirmation.
+    // Interrogation output with NO contract does NOT open the gate: the gate
+    // moved to the contract confirmation (XW-06), and the delta field is
+    // gone entirely (XW-03).
     run('_INTERROGATE_STATE.reply = { asked: true, verdict: "ready", questions: [] };');
-    run('_desk.delta = "the o3 gate delta"');
     run("deskLensDoor('requirements')");
     await sleep(400);
-    check('delta + interrogation output WITHOUT a contract still locks the doors',
+    check('interrogation output WITHOUT a contract still locks the doors',
           sandbox.__chatCfg === null && /Create the contract first/.test(byId['desk-error'].textContent),
           byId['desk-error'].textContent);
     // An unconfirmed contract does not open it either — the yes/no IS the gate.

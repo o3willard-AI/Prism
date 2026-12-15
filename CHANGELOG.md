@@ -13,12 +13,38 @@ changes land; this file is finalized at W7-SHIP.
   decision records in `lenscraft/` keep the name they were decided under
   (append-only history — one amendment note appended to
   `lenscraft/04-ui-friction-audit.md`).
+- **XW-03 — the outcome delta becomes system-derived.** The human-facing
+  "Outcome delta" field is removed from the Transmit desk (and from the
+  stale-queue keep panel); the delta is now derived by the contract
+  synthesis — from the interpreted outcome (XW-06) + the judgment
+  (XW-02/05) — in ONE place, and stored in the same front-matter shape
+  T-01 used (`**Outcome delta:**`). Downstream readers (gating, ledger,
+  emission cards, Checkpoint-A) read the same shape; nothing breaks. A
+  ratified lens is never blank-by-accident: ratification requires the
+  interpreted outcome, so the delta always has material; a programmatic
+  `from-seed` caller omitting the parameter gets an honest seed-derived
+  fallback.
 
 ### BREAKING
 
 - **XW-01 — UI copy changes:** "Crafting Table" no longer appears anywhere
   in the UI. Bookmarks/deep links keyed on the old label text are cosmetic
   (the view id `dashboard` is unchanged).
+- **XW-03 — the human-facing outcome-delta field is removed.** No UI
+  surface asks a human for a delta anymore (the desk input and the
+  stale-queue keep panel's delta input are gone). The CONCEPT survives:
+  the delta is system-derived by the contract synthesis and stored in the
+  same shape. Internal records still carry a delta for every ratified
+  lens — derived, never blank-by-accident.
+
+### Deprecated
+
+- **XW-03 — the `outcome_delta` parameter on `POST /lenses/from-seed`**
+  stays OPTIONAL for programmatic callers for exactly one release window
+  (v1.1.0), then is deleted — the retirement issue mirrors #49 (filed:
+  #57). The parameter answers normally when provided; Prism's
+  own synthesis always provides the derived delta; omitted, the route
+  derives an honest fallback from the seed.
 
 ## 1.0.0 — 2026-12-08
 

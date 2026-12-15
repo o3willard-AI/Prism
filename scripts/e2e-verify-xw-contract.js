@@ -76,6 +76,7 @@ const installSpy = (name, fn) => Object.defineProperty(sandbox, name, {
 installSpy('renderWorkflowChat', (area, cfg) => { sandbox.__chatCfg = cfg; });
 
 const api = (p, opts) => fetch(FRONT + '/prism/api' + p, opts).then(r => r.json());
+const apiPost = (p, body) => api(p, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
 const apiDel = (p) => fetch(FRONT + '/prism/api' + p, { method: 'DELETE' });
 const run = (expr, t = 15000) => vm.runInContext(expr, sandbox, { timeout: t });
 const sleep = ms => new Promise(r => setTimeout(r, ms));
@@ -246,7 +247,6 @@ const reqCount = async () => ((await api('/lenses')).lenses.hypotheses || []).le
     await sleep(400);
     check('the contract is ratified through the real yes path before commitment',
           JSON.parse(run('JSON.stringify(_contract)')).status === 'ratified');
-    run('_desk.delta = "the xw-contract suite delta"');   // T-01: flows internally until XW-03
     run('_desk.lens = "hypotheses"');
     run('_deskPrivate = true');   // like t1: private submit — no source mirror to clean up
     const before = await reqCount();
@@ -259,15 +259,51 @@ const reqCount = async () => ((await api('/lenses')).lenses.hypotheses || []).le
           JSON.stringify(cfg && cfg.artifactPath));
     if (cfg && cfg.artifactPath) toDelete.push(cfg.artifactPath);
     if (cfg && cfg.gibberishPath) toDelete.push(cfg.gibberishPath);
+    // XW-03: the created lens carries the SYNTHESIS-DERIVED delta — the same
+    // front-matter shape T-01 stored; never blank-by-accident (F17).
+    const committedLens = cfg && cfg.artifactPath
+      ? await api('/file?path=' + encodeURIComponent(cfg.artifactPath)) : null;
+    check('the created lens carries the synthesis-derived delta (XW-03: non-empty)',
+          committedLens && /\*\*Outcome delta:\*\* \S/.test(committedLens.content || ''),
+          (committedLens && committedLens.content || '').slice(0, 160));
     check('the contract state reset with the desk (a committed lens consumed it)',
           run('_contract') === null);
     check('the lens creation was not disturbed by the contract step',
           (await reqCount()) === before + 1);
+    // ── 7. XW-03: the from-seed parameter window ────────────────────────────
+    // (c) an explicit outcome_delta is HONOURED (the compat window, one
+    // release); (d) omitted, the route DERIVES it from the seed — never
+    // blank-by-accident; (a) no UI surface asks a human for a delta.
+    section('from-seed parameter window (XW-03)');
+    const seed2 = await apiPost('/ingest', {
+      type: 'unordered', title: `${TOKEN}-window`,
+      content: 'a seed for the parameter-window checks', is_private: true,
+    });
+    if (seed2.path) toDelete.push(seed2.path);
+    const expl = await apiPost('/lenses/from-seed', {
+      lens: 'hypotheses', title: `${TOKEN}-explicit`, seed: seed2.path,
+      outcome_delta: 'the explicit delta is honoured',
+    });
+    if (expl.path) toDelete.push(expl.path);
+    const explDoc = expl.path ? await api('/file?path=' + encodeURIComponent(expl.path)) : null;
+    check('from-seed HONOURS an explicit outcome_delta (the compat window)',
+          explDoc && explDoc.content.includes('**Outcome delta:** the explicit delta is honoured'),
+          (explDoc && explDoc.content || '').slice(0, 160));
+    const omit = await apiPost('/lenses/from-seed', {
+      lens: 'hypotheses', title: `${TOKEN}-omitted`, seed: seed2.path,
+    });
+    if (omit.path) toDelete.push(omit.path);
+    const omitDoc = omit.path ? await api('/file?path=' + encodeURIComponent(omit.path)) : null;
+    check('from-seed DERIVES the delta when omitted — never blank-by-accident',
+          omitDoc && /\*\*Outcome delta:\*\* a seed for the parameter-window checks/.test(omitDoc.content || ''),
+          (omitDoc && omitDoc.content || '').slice(0, 200));
+    check('no UI surface asks a human for a delta (XW-03)',
+          !/id="desk-delta"/.test(script) && !/_desk\.delta/.test(script));
   } finally {
     for (const p of toDelete) { try { await apiDel('/file?path=' + encodeURIComponent(p)); } catch (e) {} }
   }
 
   console.log(`\n${pass}/${pass + fail} checks passed`);
   if (fail) { console.log(`${fail} FAILED`); process.exit(1); }
-  console.log('XW-04: "Create the contract" replaces the ask-agent prompt — the only path into contract state; the object matches lenscraft/00 component 2 field-for-field; the synthesis is serviced; the contract parks for the confirmation loop.');
+  console.log('XW-04/06/03: "Create the contract" is the only path into contract state; the object matches lenscraft/00 field-for-field; the yes/no loop ratifies on yes + the bar; the outcome delta is system-derived (the field is gone) and the from-seed window honours-then-derives.');
 })().catch(e => { console.error('HARNESS ERROR:', e); process.exit(2); });
