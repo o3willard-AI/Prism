@@ -393,6 +393,35 @@ def serialize_emission(emission: str, fmt: str):
     return ser(emission), None
 
 
+def _derive_seed_delta(content: str) -> str:
+    """XW-03: the honest fallback derivation — the seed's own opening line.
+
+    Prism's synthesis provides the real derived delta (the interpreted
+    outcome); a programmatic caller omitting `outcome_delta` gets this, so a
+    record is never blank-by-accident (F17). It QUOTES the seed — it never
+    invents a judgment — and caps the line. Returns "" only when the seed
+    has no content line at all (a hollow template), which is an honest
+    emptiness, not an accident.
+    """
+    lines = content.splitlines()
+    # The seed artifact's body sits BETWEEN its dividers (front matter ---
+    # body --- trailing annotation divider). Take that section; fall back to
+    # after the first divider, or to the whole file, when the shape differs.
+    dash_indices = [i for i, line in enumerate(lines) if line.strip() == "---"]
+    if len(dash_indices) >= 2:
+        body = lines[dash_indices[0] + 1:dash_indices[1]]
+    elif dash_indices:
+        body = lines[dash_indices[0] + 1:]
+    else:
+        body = lines
+    for line in body:
+        s = line.strip()
+        if not s or s.startswith("#") or s.startswith("<!--") or s.startswith("**"):
+            continue
+        return s[:200]
+    return ""
+
+
 def _library_for_disposition() -> list:
     """The library the reuse-vs-new judgment runs over: every existing lens
     item, named + shaped + titled. Read-only, cheap, and the vault stays the
@@ -1925,8 +1954,12 @@ class PrismHandler(http.server.BaseHTTPRequestHandler):
         # without one — the desk is where the requirement lives). It is
         # the Checkpoint-A ratification object and the measurable at
         # test-light time (lenscraft/01-grind-loop.md).
+        # XW-03: outcome_delta is OPTIONAL — exactly one release window
+        # (v1.1.0), then deleted (the retirement issue mirrors #49). Prism's
+        # own synthesis ALWAYS provides the derived delta; a programmatic
+        # caller omitting it gets the honest fallback below — the seed's own
+        # opening line — so a record is never blank-by-accident (F17).
         outcome_delta = (body.get("outcome_delta") or "").strip()
-        delta_fm      = f"**Outcome delta:** {outcome_delta}\n" if outcome_delta else ""
         # O-03: the desk gate (delta + interrogation) has exactly one
         # bypass — the "I'm sure — pick for me" override. A lens opened
         # through it carries the honest mark, logged here.
@@ -1942,6 +1975,12 @@ class PrismHandler(http.server.BaseHTTPRequestHandler):
         artifact_content, err = read_file(artifact_path)
         if err:
             return self.send_error_json(404, err)
+        # XW-03: omitted parameter -> the synthesis-derived fallback (F17:
+        # never blank-by-accident; the derivation is the seed's own words,
+        # never an invented judgment).
+        if not outcome_delta:
+            outcome_delta = _derive_seed_delta(artifact_content)
+        delta_fm      = f"**Outcome delta:** {outcome_delta}\n" if outcome_delta else ""
 
         meta          = parse_frontmatter(artifact_content)
         artifact_type = meta.get("type", "unknown").lower()
@@ -2072,8 +2111,12 @@ Then
         # Checkpoint-A ratification object and the test-light measurable.
         # O-03: the override is the only bypass past the desk gate; a lens
         # opened through it carries the honest unratified mark.
+        # XW-03: outcome_delta is OPTIONAL — exactly one release window
+        # (v1.1.0), then deleted (the retirement issue mirrors #49). Prism's
+        # own synthesis ALWAYS provides the derived delta; a programmatic
+        # caller omitting it gets the honest fallback below — the seed's own
+        # opening line — so a record is never blank-by-accident (F17).
         outcome_delta = (body.get("outcome_delta") or "").strip()
-        delta_fm      = f"**Outcome delta:** {outcome_delta}\n" if outcome_delta else ""
         unratified    = bool(body.get("unratified"))
         unratified_fm = ('**Ratification:** unratified — the desk gate (outcome delta + '
                          'interrogation) was bypassed by override.\n') if unratified else ""
@@ -2086,6 +2129,12 @@ Then
         artifact_content, err = read_file(artifact_path)
         if err:
             return self.send_error_json(404, err)
+        # XW-03: omitted parameter -> the synthesis-derived fallback (F17:
+        # never blank-by-accident; the derivation is the seed's own words,
+        # never an invented judgment).
+        if not outcome_delta:
+            outcome_delta = _derive_seed_delta(artifact_content)
+        delta_fm      = f"**Outcome delta:** {outcome_delta}\n" if outcome_delta else ""
 
         meta          = parse_frontmatter(artifact_content)
         artifact_type = meta.get("type", "unknown").lower()

@@ -225,7 +225,6 @@ const hypCount = async () => ((await api('/lenses')).lenses.hypotheses || []).le
     check('and no unrelated lens was touched', !/Contract sealed/.test(betaDoc.content || ''));
     // The lens-creation step: the commitment path creates the lens — and the
     // lens itself names the create disposition in its record.
-    run('_desk.delta = "the xw-auto craft delta"');
     run('_desk.lens = "hypotheses"');
     run('_deskPrivate = true');   // like t1: private submit — no source mirror
     const before = await hypCount();

@@ -410,7 +410,7 @@ const QUEUE_PAGE = _deskQueue.per;
 // Renamed from "Front Door" 25 Aug 2026: it sits under Workflows, below
 // Thought Lenses — users use lenses far more often than they craft them.
 
-let _desk = { content: '', type: 'unordered', lens: null, fileLoaded: null, delta: '', unratified: false };
+let _desk = { content: '', type: 'unordered', lens: null, fileLoaded: null, unratified: false };
 
 async function renderDashboard(area) {
   await renderDesk(area);
@@ -530,9 +530,10 @@ async function renderDesk(area) {
   // old "Requirement → developer-ready PRD" read as a tool the thought gets
   // pushed through, which is the framing that made this feel like a dispatcher
   // rather than a workbench.
-  // O-03: the doors are RENDERED locked until the gate opens (delta named AND
-  // interrogation output exists). A locked door still renders — hidden doors
-  // would leave the human with no idea the step exists — but it does not act.
+  // O-03 (+ XW-06): the doors are RENDERED locked until the gate opens (a
+  // ratified contract exists — the human's yes + the clarity bar). A locked
+  // door still renders — hidden doors would leave the human with no idea the
+  // step exists — but it does not act.
   const gateLocked = _deskGateLocked();
   const lensDoors = [
     { key: 'requirements',     icon: '📋', label: 'Requirement',     hint: 'something to build' },
@@ -617,25 +618,14 @@ async function renderDesk(area) {
           🔒 Private — exclude from source copies and repo pushes
         </label>
 
-        <!-- T-01: the outcome delta — Checkpoint-A history, the test-light
-             measurable, and the anchor on the lens. XW-06 moved the
-             ratification GATE to the contract confirmation (yes + the
-             clarity bar); the delta keeps flowing internally until XW-03
-             retires the field from the human-facing surface. -->
-        <div style="margin-top:16px">
-          <label class="form-label" for="desk-delta" style="font-size:12.5px">
-            Outcome delta — what must now be possible downstream that isn’t today?
-          </label>
-          <input type="text" class="form-input" id="desk-delta" style="width:100%;margin-top:6px"
-            placeholder="e.g. The team can decide X without waiting on Y…"
-            value="${escHtml(_desk.delta || '')}" oninput="_desk.delta = this.value; _deskUpdateLensGate()">
-          <div style="font-size:11.5px;color:var(--text-secondary);margin-top:5px">
-            Flows with the lens: Checkpoint-A history, the measurable at
-            test-light time, and the anchor shown on the lens. The
-            ratification gate is now the contract confirmation — yes + the
-            clarity bar.
-          </div>
-        </div>
+        <!-- XW-03: the human-facing "Outcome delta" field is GONE. The delta
+             became a SYSTEM-DERIVED value (T-01's reversal): the contract
+             synthesis produces it from the interpreted outcome (XW-06) +
+             the judgment (XW-02/05), in ONE place (_contractDelta in the
+             contract block), and stores it in the same front-matter shape
+             T-01 used. No UI surface asks a human for a delta; downstream
+             readers (gating, ledger, emission cards, Checkpoint-A) read the
+             same shape. -->
 
         <!-- XW-04: the contract step — ONE primary button, the ONLY path
              into contract state (F7). The old ask-the-agent prompt is GONE
@@ -812,9 +802,9 @@ function deskOverridePick() {
 
 function deskLensDoor(lensKey) {
   // A door is an action: pick the lens, go (one click, no start button).
-  // O-03: a locked door does not act — the gate (delta + interrogation)
-  // stands between the human and lens commitment, with the override as the
-  // only way past.
+  // O-03 (+ XW-06): a locked door does not act — the gate (contract
+  // confirmation: yes + the clarity bar) stands between the human and lens
+  // commitment, with the override as the only way past.
   const reason = _deskGateReason();
   if (reason) {
     const errEl = document.getElementById('desk-error');
@@ -886,9 +876,11 @@ function _deskQueueRow(f) {
   const label = f.name.replace('.md', '').replace(/^\d{4}-\d{2}-\d{2}-/, '').replace(/-/g, ' ');
   const day = (f.name.match(/^\d{4}-\d{2}-\d{2}/) || [''])[0];
   // T-06: stale items (> STALE_AFTER_DAYS) get the emphasis, the age chip,
-  // and the "why is this still here" door — delta-or-discard. The door's
-  // actions ride the SERVED routes the row already uses (GET /file to load,
-  // DELETE /file to discard) — F8: nothing renders that cannot act.
+  // and the "why is this still here" door — keep-or-discard (XW-03: the
+  // delta framing died with the human field; the synthesis names the delta
+  // at contract time). The door's actions ride the SERVED routes the row
+  // already uses (GET /file to load, DELETE /file to discard) — F8: nothing
+  // renders that cannot act.
   const age = _deskQueueAgeDays(f);
   const stale = age !== null && age > STALE_AFTER_DAYS;
   const wid = 'why-' + f.path.replace(/[^a-z0-9]/gi, '_');
@@ -899,7 +891,7 @@ function _deskQueueRow(f) {
         stale ? ` <span class="desk-queue-age" title="Waiting ${age} days">${age}d old</span>` : ''}</span>
       <span class="desk-queue-label">${escHtml(label)}</span>
       ${stale ? `<button class="btn btn-ghost btn-sm" onclick="_deskQueueWhy('${escHtml(f.path)}')"
-          title="This thought has been waiting — name a delta to keep it, or let the fog go">
+          title="This thought has been waiting — keep it (load into Transmit) or let the fog go">
           ❓ Why is this still here?</button>` : ''}
       <button class="btn btn-ghost btn-sm" onclick="_deskLoadQueued('${escHtml(f.path)}')"
         aria-label="Load this staged thought">Load →</button>
@@ -907,15 +899,12 @@ function _deskQueueRow(f) {
         title="Delete from the queue" aria-label="Delete from the queue">🗑</button>
     </div>
     ${stale ? `<div class="desk-queue-why" id="${wid}" style="display:none">
-      <div class="desk-queue-why-q">Why is this still here? Name the outcome delta
-        that makes it worth keeping — or discard it and let the fog go.</div>
-      <input type="text" class="form-input" id="${wid}-delta"
-        placeholder="e.g. The team can decide X without waiting on Y…"
-        onkeydown="if(event.key==='Enter')_deskQueueKeep('${escHtml(f.path)}')">
+      <div class="desk-queue-why-q">Why is this still here? Keep it — load it
+        into Transmit and let the synthesis name the delta — or discard it
+        and let the fog go.</div>
       <div class="desk-queue-why-row">
-        <button class="btn btn-sm" onclick="_deskQueueKeep('${escHtml(f.path)}')">Keep it — load with this delta</button>
+        <button class="btn btn-sm" onclick="_deskQueueKeep('${escHtml(f.path)}')">Keep it — load into Transmit</button>
         <button class="btn btn-ghost btn-sm" onclick="_deskDiscardQueued('${escHtml(f.path)}')">Discard</button>
-        <span id="${wid}-err" style="display:none;color:#dc2626;font-size:12px">Name the delta first — that is what makes it worth keeping.</span>
       </div>
     </div>` : ''}
   </div>`;
@@ -928,18 +917,14 @@ function _deskQueueWhy(path) {
   panel.style.display = panel.style.display === 'none' ? 'block' : 'none';
 }
 
-/** T-06 delta-or-discard: "keep" means the delta rides into the desk and the
- *  thought goes through the ONE creation path (deskSubmit -> /lenses/from-seed
- *  with outcome_delta). The queue file itself is never rewritten: the fog
- *  leaves the queue by becoming a lens, or by being discarded. */
+/** T-06 keep-or-discard (XW-03: the delta framing died with the human field —
+ *  the synthesis derives the delta at contract time). "Keep" loads the
+ *  thought into Transmit, and it goes through the ONE creation path
+ *  (deskSubmit -> /lenses/from-seed, delta system-derived). The queue file
+ *  itself is never rewritten: the fog leaves the queue by becoming a lens,
+ *  or by being discarded. */
 async function _deskQueueKeep(path) {
-  const wid = 'why-' + path.replace(/[^a-z0-9]/gi, '_');
-  const el = document.getElementById(wid + '-delta');
-  const err = document.getElementById(wid + '-err');
-  const delta = ((el && el.value) || '').trim();
-  if (!delta) { if (err) err.style.display = 'inline'; return; }
-  if (err) err.style.display = 'none';
-  await _deskLoadQueued(path, delta);
+  await _deskLoadQueued(path);
 }
 
 async function _deskQueueBody(path) {
@@ -1106,14 +1091,14 @@ function _deskQueueSetPer(v) {
   _deskQueueFilter(_deskQueue.filter);
 }
 
-async function _deskLoadQueued(path, delta = '') {
+async function _deskLoadQueued(path) {
   try {
     const { content } = await apiGet('/file?path=' + encodeURIComponent(path));
     const raw = _rawIngestBody(content);
     const name = path.split('/').pop().replace(/^\d{4}-\d{2}-\d{2}-/,'').replace(/\.md$/,'');
     // T-06: the delta-or-discard door hands its delta straight to the desk —
     // the same T-01 field, the same single creation path.
-    _desk = { content: raw, type: 'unordered', lens: null, fileLoaded: name, unratified: false, delta: delta || '' };
+    _desk = { content: raw, type: 'unordered', lens: null, fileLoaded: name, unratified: false };
     _contract = null;   // XW-04: a new thought on the Table parks no stale contract
     document.getElementById('topbar-title').textContent = 'Transmit';
     await renderDesk(document.getElementById('content-area'));
@@ -1191,17 +1176,19 @@ async function deskSubmit() {
   errEl.textContent = '';
   if (!content) { errEl.textContent = 'Add the raw thought first — the lens needs light to refract.'; return; }
 
-  // XW-06: the gate keys on CONTRACT CONFIRMATION (yes + the clarity bar),
-  // not on the outcome-delta field. The delta keeps flowing internally — the
-  // input, the payload, and the persistence are untouched until XW-03 retires
-  // the field from the human-facing surface. The override remains the only
-  // bypass, and a lens opened through it is logged unratified below.
+  // XW-06: the gate keys on CONTRACT CONFIRMATION (yes + the clarity bar).
+  // XW-03: the outcome delta is no longer a human field — it is
+  // SYSTEM-DERIVED by the synthesis (one place, F9). The override remains
+  // the only bypass, and a lens opened through it is logged unratified
+  // below.
   const unrat = !!_desk.unratified;
-  const delta = (_desk.delta || '').trim();   // T-01: flows internally for now
   if (!unrat) {
     const gate = _deskGateReason();
     if (gate) { errEl.textContent = gate; return; }
   }
+  // XW-03: the delta the synthesis derived — the same front-matter shape
+  // T-01 stored, so every downstream reader keeps working unchanged.
+  const delta = _contractDelta();
 
   const lensKey = _desk.lens;
   const ingType = _desk.type;
@@ -1229,7 +1216,7 @@ async function deskSubmit() {
   // 3. Clear the desk and launch straight into the workflow chat (no wizard)
   const lensPath = r.path;
   const lensTitle = lensPath.split('/').pop().replace('.md','').replace(/^\d{4}-\d{2}-\d{2}-/,'');
-  _desk = { content: '', type: 'unordered', lens: null, fileLoaded: null, delta: '', unratified: false };
+  _desk = { content: '', type: 'unordered', lens: null, fileLoaded: null, unratified: false };
   _contract = null;   // XW-04: a committed lens consumed its contract
   _deskPrivate = false;   // F9: private decision resets with the desk
   toast('✅ ' + cfg.noun + ' created');
@@ -4755,6 +4742,25 @@ function _deskContractSyncShape() {
     changed = true;
   }
   if (changed) _deskContractRender();
+}
+
+// XW-03: THE one place the outcome delta is derived (F9). The concept
+// survives the field: the delta is now SYSTEM-DERIVED by the synthesis —
+// from the interpreted outcome (XW-06: the agent's `outcome`, falling back
+// to the `understanding` it rode on) — and stored in the same front-matter
+// shape T-01 used (**Outcome delta:**), so every downstream reader (gating,
+// ledger, emission cards, Checkpoint-A) keeps working unchanged. Never
+// blank-by-accident (F17): ratification REQUIRES an interpretation (XW-06's
+// gate), so a ratified contract always has the material; the marker below
+// is defence-in-depth — an honest signal, never a silent "".
+function _contractDelta() {
+  const c = _contract || {};
+  const r = _INTERROGATE_STATE.reply || {};
+  const derived = (r.outcome || '').trim()
+    || (c.interpretation || '').trim()
+    || (r.understanding || '').trim();
+  if (derived) return derived;
+  return '(underived — the synthesis recorded no outcome)';
 }
 
 function _deskContractNote(msg) {
