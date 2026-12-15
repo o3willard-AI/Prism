@@ -388,7 +388,7 @@ Front-door alternatives:
       served as subfolders of the Caddy root at http://localhost:8080/<app-name>/.
 
 Upgrade:
-    cd Prism && git pull --ff-only origin main   # tags: use `git checkout v1.0.0` to pin
+    cd Prism && git pull --ff-only origin main   # tags: use `git checkout v1.1.0` to pin
     scripts/stop.sh && scripts/start.sh
 No migrations run automatically. See BREAKING below.
 

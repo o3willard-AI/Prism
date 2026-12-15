@@ -3,7 +3,43 @@
 All notable changes to Prism are documented here. Entries are added as the
 changes land; this file is finalized at W7-SHIP.
 
-## Unreleased
+## 1.1.0 — 2026-12-15
+
+### Added
+
+The TRANSMIT wave (PRs #52–#58) landed the following, each verified against
+the laws (F7 / F8+GN-006 / F9 / F17 / F31 / R-03 / local-first) and green
+under CI:
+
+- **XW-02 / XW-05 — automatic crafting/lending determination.** Prism
+  decides, at contract time, whether an existing lens fits the input (lend)
+  or a new one is warranted (craft) — a SILENT agent judgment over the
+  library (the same judgment class the interrogation loop makes; F31/R-03:
+  the human is never asked). The OUTCOME surfaces as a fact chip
+  ("Reusing: <lens>" / "New lens: <name>"), never the phase. A lend is
+  SEALED on the existing lens (the disposition is recorded on its head); a
+  craft carries the lens-creation step and the created lens names its
+  `create` disposition. No agent → the honest `craft`/unjudged default
+  (F17); a lend naming a lens outside the library is corrected to craft
+  (no phantom deep link, F8). New backend routes: `POST
+  /contract/disposition`, `POST /contract/seal`.
+- **XW-04 — the "Create the contract" button.** The desk's ask-agent prompt
+  is replaced by one primary button and one contract builder (F7: the only
+  path into contract state). The contract object matches lenscraft/00
+  component 2 field-for-field; the synthesis reuses the existing
+  interrogation (no new route).
+- **XW-06 — the interpreted-outcome yes/no confirmation loop.** The
+  ratification GATE (Checkpoint-A) moves to contract confirmation: the
+  human's yes/no AND the clarity bar. Ratification requires BOTH yes and
+  the threshold passing (the bar is the minimum-context gate, read from its
+  one source — evidence, never a control; F31). "No" re-enters the existing
+  one-question-at-a-time loop (no new dialog).
+- **XW-07 — the emission format seam.** Emissions carry a `format` +
+  `contract_ref` envelope; one `serialize_emission()` dispatch renders a
+  retained record for a requested format (markdown today; the seam is the
+  door for future formats). Unknown format → 422 listing the live set;
+  ghost → 404. Retro-rendering is byte-identical; the ledger surfaces the
+  envelope additively.
 
 ### Changed
 
